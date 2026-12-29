@@ -1,0 +1,477 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa_mobile/core/db/app_database.dart';
+import 'package:sfa_mobile/core/models/credit.dart';
+import 'package:sfa_mobile/core/models/outlet.dart';
+import 'package:sfa_mobile/core/models/sales_order.dart';
+import 'package:sfa_mobile/core/models/stock.dart';
+import 'package:sfa_mobile/core/models/sync.dart';
+import 'package:sfa_mobile/core/network/api_client.dart';
+import 'package:sfa_mobile/core/network/api_exception.dart';
+import 'package:sfa_mobile/core/network/sfa_api.dart';
+import 'package:sfa_mobile/features/orders/order_repository.dart';
+import 'package:sfa_mobile/features/stock/stock_repository.dart';
+import 'package:sfa_mobile/features/sync/sync_repository.dart';
+
+class _FakeSfaApi extends SfaApi {
+  _FakeSfaApi()
+      : super(
+          ApiClient(
+            serverUrl: 'https://example.test',
+            tokenReader: () async => null,
+          ),
+        );
+
+  SyncPullData? pullResult;
+  ApiException? pullError;
+  SyncPushResult Function(List<Map<String, dynamic>> operations)? pushHandler;
+  ApiException? pushError;
+  List<Map<String, dynamic>>? lastPushOperations;
+  final List<Map<String, dynamic>> logs = [];
+  List<SalesOrder>? ordersResult;
+  ApiException? ordersError;
+  OrderResult? detailResult;
+  ApiException? detailError;
+  OrderMutationResult? updateDraftResult;
+  ApiException? updateDraftError;
+  ApiException? stockSearchError;
+  StockSearchResult? stockSearchResult;
+
+  @override
+  Future<SyncPullData> syncPull() async {
+    if (pullError != null) throw pullError!;
+    return pullResult ?? const SyncPullData();
+  }
+
+  @override
+  Future<SyncPushResult> syncPush(
+    List<Map<String, dynamic>> operations, {
+    String? syncUuid,
+  }) async {
+    lastPushOperations = operations;
+    if (pushError != null) throw pushError!;
+    return pushHandler?.call(operations) ??
+        const SyncPushResult(total: 0, success: 0, results: []);
+  }
+
+  @override
+  Future<Map<String, dynamic>> syncLog(Map<String, dynamic> payload) async {
+    logs.add(payload);
+    return {'status': 'success', 'data': {}};
+  }
+
+  @override
+  Future<List<SalesOrder>> listOrders({
+    String? status,
+    String? customer,
+    int limit = 50,
+  }) async {
+    if (ordersError != null) throw ordersError!;
+    return ordersResult ?? const [];
+  }
+
+  @override
+  Future<OrderResult> orderDetail(String name) async {
+    if (detailError != null) throw detailError!;
+    return detailResult!;
+  }
+
+  @override
+  Future<OrderMutationResult> updateOrderDraft(Map<String, dynamic> payload) async {
+    if (updateDraftError != null) throw updateDraftError!;
+    return updateDraftResult!;
+  }
+
+  @override
+  Future<CreditStatus> creditStatus(String customer) async => CreditStatus(
+        customer: customer,
+        creditLimit: 50000,
+        outstanding: 10000,
+        remaining: 40000,
+      );
+
+  @override
+  Future<StockSearchResult> searchStock({
+    String? search,
+    String? barcode,
+    String? customer,
+    String? warehouse,
+    double qty = 1,
+    String? uom,
+    int limit = 30,
+  }) async {
+    if (stockSearchError != null) throw stockSearchError!;
+    return stockSearchResult!;
+  }
+}
+
+SyncOperationResult _okResult(String opUuid, String orderName, {double total = 18000}) {
+  return SyncOperationResult(
+    opUuid: opUuid,
+    type: 'sales_order',
+    status: 'success',
+    data: {
+      'order': {
+        'name': orderName,
+        'customer': 'CUST-1',
+        'customer_name': 'Toko Makmur',
+        'docstatus': 0,
+        'status': 'Draft',
+        'workflow_state': 'Draf',
+        'currency': 'IDR',
+        'grand_total': total,
+        'custom_sfa_uuid': opUuid,
+        'items': [
+          {
+            'item_code': 'A1',
+            'item_name': 'Kopi Bubuk',
+            'qty': 2,
+            'uom': 'Nos',
+            'rate': 9000,
+            'amount': total,
+          },
+        ],
+      },
+      'warnings': [
+        {
+          'type': 'stock',
+          'code': 'insufficient_stock',
+          'message': 'Stok A1 kurang.',
+          'item_code': 'A1',
+          'warehouse': 'WH-A',
+        },
+      ],
+    },
+  );
+}
+
+Map<String, dynamic> _payload(String uuid) => {
+      'uuid': uuid,
+      'customer': 'CUST-1',
+      'client_created_at': '2026-02-01T08:00:00Z',
+      'items': [
+        {'item_code': 'A1', 'qty': 2, 'uom': 'Nos'},
+      ],
+    };
+
+void main() {
+  test('saveDraft online: outbox synced, order tercache, log terkirim, anti-duplikat', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db);
+    final orderRepo = OrderRepository(api, db, syncRepo);
+    api.pushHandler = (ops) => SyncPushResult(
+          total: ops.length,
+          success: ops.length,
+          results: [for (final op in ops) _okResult(op['op_uuid'] as String, 'SAL-ORD-0001')],
+        );
+
+    final outcome = await orderRepo.saveDraft(_payload('uid-1'));
+    expect(outcome.isSynced, isTrue);
+    expect(outcome.orderResult?.order.name, 'SAL-ORD-0001');
+    expect(outcome.orderResult?.order.grandTotal, 18000);
+    expect(outcome.orderResult?.warnings.single.isStock, isTrue);
+
+    final entries = await db.getOutboxEntries();
+    expect(entries.single.status, 'synced');
+    expect(entries.single.serverName, 'SAL-ORD-0001');
+    expect(await db.outboxCount(statuses: const ['pending']), 0);
+    expect(await db.getCachedOrder('SAL-ORD-0001'), isNotNull);
+    expect(api.logs.single['status'], 'Success');
+    expect(api.logs.single['total_records'], 1);
+    expect(api.logs.single['success_records'], 1);
+
+    // Enqueue ulang dengan uuid sama tidak menambah baris outbox.
+    final again = await syncRepo.enqueue(
+      opType: 'sales_order',
+      payload: _payload('uid-1'),
+      opUuid: 'uid-1',
+    );
+    expect(again, isFalse);
+    expect((await db.getOutboxEntries()).length, 1);
+
+    // Push ulang tidak mengirim operasi yang sudah synced.
+    final secondReport = await syncRepo.pushOutbox();
+    expect(secondReport.entriesProcessed, 0);
+    expect(api.lastPushOperations, hasLength(1));
+  });
+
+  test('konflik push ditandai dan bisa diselesaikan dengan data server', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db);
+    final orderRepo = OrderRepository(api, db, syncRepo);
+    api.pushHandler = (ops) => SyncPushResult(
+          total: ops.length,
+          conflict: ops.length,
+          results: [
+            for (final op in ops)
+              SyncOperationResult(
+                opUuid: op['op_uuid'] as String,
+                type: 'sales_order',
+                status: 'conflict',
+                message: 'Payload berbeda',
+                data: {
+                  'order': {
+                    'name': 'SAL-ORD-0009',
+                    'customer': 'CUST-1',
+                    'grand_total': 27000,
+                    'docstatus': 0,
+                    'status': 'Draft',
+                  },
+                  'conflict': true,
+                  'reason': 'Payload berbeda',
+                },
+              ),
+          ],
+        );
+
+    final outcome = await orderRepo.saveDraft(_payload('uid-2'));
+    expect(outcome.isConflict, isTrue);
+    expect(outcome.orderResult?.order.name, 'SAL-ORD-0009');
+    expect(outcome.orderResult?.conflict, isTrue);
+
+    final entries = await db.getOutboxEntries();
+    expect(entries.single.status, 'conflict');
+    expect(entries.single.serverName, 'SAL-ORD-0009');
+    expect(entries.single.conflictJson, contains('SAL-ORD-0009'));
+
+    await syncRepo.resolveConflictWithServer('uid-2');
+    final resolved = await db.getOutboxEntries();
+    expect(resolved.single.status, 'synced');
+    expect(resolved.single.conflictJson, isNull);
+
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      payload: _payload('uid-3'),
+      opUuid: 'uid-3',
+    );
+    await syncRepo.discardEntry('uid-3');
+    expect(await db.getOutboxEntries(), hasLength(1));
+  });
+
+  test('retry dengan backoff lalu failed setelah maxRetries', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db);
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      payload: _payload('uid-4'),
+      opUuid: 'uid-4',
+    );
+    api.pushHandler = (ops) => SyncPushResult(
+          total: ops.length,
+          failed: ops.length,
+          results: [
+            for (final op in ops)
+              SyncOperationResult(
+                opUuid: op['op_uuid'] as String,
+                type: 'sales_order',
+                status: 'failed',
+                message: 'Item tidak valid',
+              ),
+          ],
+        );
+
+    await syncRepo.pushOutbox(maxRetries: 2);
+    var entries = await db.getOutboxEntries();
+    expect(entries.single.status, 'pending');
+    expect(entries.single.attempts, 1);
+    expect(entries.single.lastError, 'Item tidak valid');
+    expect(entries.single.nextAttemptAt, isNotNull);
+
+    // Belum jatuh tempo -> tidak ada yang dikirim.
+    final notDue = await syncRepo.pushOutbox(maxRetries: 2);
+    expect(notDue.entriesProcessed, 0);
+
+    await db.updateOutboxEntry(
+      'uid-4',
+      nextAttemptAt: Value(DateTime.now().subtract(const Duration(seconds: 1))),
+    );
+    await syncRepo.pushOutbox(maxRetries: 2);
+    entries = await db.getOutboxEntries();
+    expect(entries.single.status, 'failed');
+    expect(entries.single.attempts, 2);
+
+    await syncRepo.retryEntry('uid-4');
+    entries = await db.getOutboxEntries();
+    expect(entries.single.status, 'pending');
+    expect(entries.single.attempts, 0);
+    expect(entries.single.lastError, isNull);
+    expect(entries.single.nextAttemptAt, isNull);
+  });
+
+  test('network error saat push mempertahankan antrean pending', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db);
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      payload: _payload('uid-5'),
+      opUuid: 'uid-5',
+    );
+    api.pushError = const ApiException(
+      message: 'Tidak dapat terhubung ke server.',
+      kind: ApiErrorKind.network,
+    );
+    final report = await syncRepo.pushOutbox(maxRetries: 3);
+    expect(report.networkError, 'Tidak dapat terhubung ke server.');
+    final entries = await db.getOutboxEntries();
+    expect(entries.single.status, 'pending');
+    expect(entries.single.attempts, 1);
+    expect(entries.single.lastError, 'Tidak dapat terhubung ke server.');
+    expect(api.logs, isEmpty);
+  });
+
+  test('pull master mengisi cache katalog, stok, warehouse, order dan outlet', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db);
+    final syncedAt = DateTime(2026, 2, 1, 7);
+    api.pullResult = SyncPullData(
+      serverTime: syncedAt,
+      stockSyncedAt: syncedAt,
+      customers: const [
+        Outlet(name: 'CUST-1', customerName: 'Toko Makmur', territory: 'Area A'),
+      ],
+      items: const [
+        CatalogItem(
+          itemCode: 'A1',
+          itemName: 'Kopi Bubuk',
+          stockUom: 'Nos',
+          barcodes: [ItemBarcodeInfo(barcode: '899A1', uom: 'Nos')],
+          uoms: [ItemUomInfo(uom: 'Nos', conversionFactor: 1)],
+        ),
+      ],
+      warehouses: const [
+        WarehouseInfo(name: 'WH-A', warehouseName: 'Gudang A', company: 'PP'),
+      ],
+      stockSnapshot: const [
+        StockSnapshotRow(
+          itemCode: 'A1',
+          warehouse: 'WH-A',
+          actualQty: 10,
+          reservedQty: 3,
+          availableQty: 7,
+          projectedQty: 7,
+        ),
+      ],
+      salesOrders: [
+        SalesOrder(
+          name: 'SAL-ORD-0001',
+          customer: 'CUST-1',
+          customerName: 'Toko Makmur',
+          grandTotal: 18000,
+          status: 'Draft',
+          docstatus: 0,
+        ),
+      ],
+    );
+
+    final pulled = await syncRepo.pullMasters();
+    expect(pulled.items.single.itemCode, 'A1');
+    expect((await db.getCachedCatalogItems()).single.itemName, 'Kopi Bubuk');
+    expect((await db.getCachedWarehouses()).single.name, 'WH-A');
+    expect((await db.getCachedStockSnapshots()).single.availableQty, 7);
+    expect((await db.getCachedOrders()).single.name, 'SAL-ORD-0001');
+    expect((await db.getCachedOutlets()).single.customerName, 'Toko Makmur');
+    expect(await db.getKv('sync_masters_at'), isNotNull);
+
+    // Setelah pull, mode offline dapat menampilkan katalog + stok snapshot.
+    api.stockSearchError = const ApiException(
+      message: 'offline',
+      kind: ApiErrorKind.network,
+    );
+    final stockRepo = StockRepository(api, db);
+    final offline = await stockRepo.search(query: 'kopi', customer: 'CUST-1');
+    expect(offline.fromCache, isTrue);
+    expect(offline.items.single.itemCode, 'A1');
+    expect(offline.items.single.stock?.availableQty, 7);
+    expect(offline.syncedAt, syncedAt);
+  });
+
+  test('update draft offline masuk antrean dan list/detail fallback cache', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db);
+    final orderRepo = OrderRepository(api, db, syncRepo);
+
+    api.ordersResult = const [
+      SalesOrder(
+        name: 'SAL-ORD-0005',
+        customer: 'CUST-1',
+        customerName: 'Toko Makmur',
+        status: 'Draft',
+        docstatus: 0,
+        grandTotal: 18000,
+      ),
+    ];
+    final onlineList = await orderRepo.listOrders();
+    expect(onlineList.fromCache, isFalse);
+    expect(onlineList.orders.single.name, 'SAL-ORD-0005');
+
+    api.ordersError = const ApiException(
+      message: 'offline',
+      kind: ApiErrorKind.network,
+    );
+    final offlineList = await orderRepo.listOrders();
+    expect(offlineList.fromCache, isTrue);
+    expect(offlineList.orders.single.name, 'SAL-ORD-0005');
+
+    api.detailError = const ApiException(
+      message: 'offline',
+      kind: ApiErrorKind.network,
+    );
+    final offlineDetail = await orderRepo.detail('SAL-ORD-0005');
+    expect(offlineDetail.fromCache, isTrue);
+    expect(offlineDetail.result.order.name, 'SAL-ORD-0005');
+
+    api.updateDraftError = const ApiException(
+      message: 'offline',
+      kind: ApiErrorKind.network,
+    );
+    api.pushHandler = (ops) => SyncPushResult(
+          total: ops.length,
+          success: ops.length,
+          results: [
+            for (final op in ops)
+              SyncOperationResult(
+                opUuid: op['op_uuid'] as String,
+                type: op['type'] as String,
+                status: 'success',
+                data: {
+                  'order': {
+                    'name': 'SAL-ORD-0005',
+                    'customer': 'CUST-1',
+                    'docstatus': 0,
+                    'status': 'Draft',
+                    'grand_total': 45000,
+                  },
+                },
+              ),
+          ],
+        );
+    final outcome = await orderRepo.updateDraft({
+      'name': 'SAL-ORD-0005',
+      'items': [
+        {'item_code': 'A1', 'qty': 5, 'uom': 'Nos'},
+      ],
+    });
+    expect(outcome.isSynced, isTrue);
+    expect(outcome.orderResult?.order.grandTotal, 45000);
+    expect(api.lastPushOperations?.single['type'], 'sales_order_update');
+    final entries = await db.getOutboxEntries();
+    expect(entries.single.opType, 'sales_order_update');
+    expect(entries.single.status, 'synced');
+
+    final credit = await orderRepo.creditStatus('CUST-1');
+    expect(credit.creditLimit, 50000);
+    expect(credit.remaining, 40000);
+  });
+}

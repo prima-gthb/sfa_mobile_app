@@ -1,0 +1,139 @@
+import '../utils/json_utils.dart';
+import 'outlet.dart';
+import 'sales_order.dart';
+import 'stock.dart';
+
+class SyncPullData {
+  const SyncPullData({
+    this.serverTime,
+    this.stockSyncedAt,
+    this.customers = const [],
+    this.items = const [],
+    this.warehouses = const [],
+    this.stockSnapshot = const [],
+    this.pricingRules = const [],
+    this.salesOrders = const [],
+    this.salesPerson,
+    this.employeeName,
+  });
+
+  final DateTime? serverTime;
+  final DateTime? stockSyncedAt;
+  final List<Outlet> customers;
+  final List<CatalogItem> items;
+  final List<WarehouseInfo> warehouses;
+  final List<StockSnapshotRow> stockSnapshot;
+  final List<PromoRuleInfo> pricingRules;
+  final List<SalesOrder> salesOrders;
+  final String? salesPerson;
+  final String? employeeName;
+
+  DateTime? get syncedAt => stockSyncedAt ?? serverTime;
+
+  factory SyncPullData.fromJson(Map<String, dynamic> json) {
+    final employeeRaw = json['employee'];
+    String? employeeName;
+    if (employeeRaw is Map) {
+      employeeName = asString(asMap(employeeRaw)['employee_name']) ??
+          asString(asMap(employeeRaw)['name']);
+    }
+    return SyncPullData(
+      serverTime: asDateTime(json['server_time']),
+      stockSyncedAt: asDateTime(json['stock_synced_at']) ?? asDateTime(json['server_time']),
+      customers: asList(json['customers'])
+          .map((e) => Outlet.fromJson(asMap(e)))
+          .toList(),
+      items: asList(json['items']).map((e) => CatalogItem.fromJson(asMap(e))).toList(),
+      warehouses: asList(json['warehouses'])
+          .map((e) => WarehouseInfo.fromJson(asMap(e)))
+          .toList(),
+      stockSnapshot: asList(json['stock_snapshot'])
+          .map((e) => StockSnapshotRow.fromJson(asMap(e)))
+          .toList(),
+      pricingRules: asList(json['pricing_rules'])
+          .map((e) => PromoRuleInfo.fromJson(asMap(e)))
+          .toList(),
+      salesOrders: asList(json['sales_orders'])
+          .map((e) => SalesOrder.fromJson(asMap(e)))
+          .toList(),
+      salesPerson: asString(json['sales_person']),
+      employeeName: employeeName,
+    );
+  }
+}
+
+class SyncOperationResult {
+  const SyncOperationResult({
+    required this.opUuid,
+    required this.type,
+    required this.status,
+    this.data,
+    this.message,
+  });
+
+  final String opUuid;
+  final String type;
+  final String status;
+  final Map<String, dynamic>? data;
+  final String? message;
+
+  bool get isSuccess => status == 'success' || status == 'exists';
+  bool get isConflict => status == 'conflict';
+  bool get isFailed => status == 'failed';
+
+  OrderResult? get orderResult {
+    final payload = data;
+    if (payload != null && payload['order'] is Map) {
+      return OrderResult.fromJson(payload);
+    }
+    return null;
+  }
+
+  factory SyncOperationResult.fromJson(Map<String, dynamic> json) {
+    final dataRaw = json['data'];
+    return SyncOperationResult(
+      opUuid: asString(json['op_uuid']) ?? '',
+      type: asString(json['type']) ?? '',
+      status: asString(json['status']) ?? 'failed',
+      data: dataRaw is Map ? Map<String, dynamic>.from(dataRaw) : null,
+      message: asString(json['message']),
+    );
+  }
+}
+
+class SyncPushResult {
+  const SyncPushResult({
+    this.results = const [],
+    this.total = 0,
+    this.success = 0,
+    this.exists = 0,
+    this.conflict = 0,
+    this.failed = 0,
+    this.serverTime,
+  });
+
+  final List<SyncOperationResult> results;
+  final int total;
+  final int success;
+  final int exists;
+  final int conflict;
+  final int failed;
+  final DateTime? serverTime;
+
+  int get succeeded => success + exists;
+
+  factory SyncPushResult.fromJson(Map<String, dynamic> json) {
+    final summary = asMap(json['summary']);
+    return SyncPushResult(
+      results: asList(json['results'])
+          .map((e) => SyncOperationResult.fromJson(asMap(e)))
+          .toList(),
+      total: asInt(summary['total']) ?? 0,
+      success: asInt(summary['success']) ?? 0,
+      exists: asInt(summary['exists']) ?? 0,
+      conflict: asInt(summary['conflict']) ?? 0,
+      failed: asInt(summary['failed']) ?? 0,
+      serverTime: asDateTime(json['server_time']),
+    );
+  }
+}

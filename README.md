@@ -1,0 +1,206 @@
+# SFA Mobile (Flutter)
+
+Aplikasi mobile Sales Force Automation distributor yang terhubung ke custom app Frappe `sfa_mobile`
+(ERPNext + HRMS). Cakupan Tahap 2: login OAuth2 PKCE, absensi (Employee Checkin), outlet (cari, peta,
+terdekat, pengajuan NOO, pengajuan geo-tag), check-in/check-out kunjungan (GPS + selfie bertimemark).
+Cakupan Tahap 3: cek stok nama/kode/barcode, stok per gudang + konversi satuan, harga sesuai outlet + promo
+(server-side), Draft Sales Order dengan peringatan stok/limit piutang, dan sinkron offline-first
+(master, transaksi, foto) dengan retry/backoff, anti-duplikat UUID, dan penanganan konflik.
+
+## Prasyarat
+
+- Flutter 3.50+ / Dart 3.14+
+- Site Frappe dengan app `sfa_mobile` terpasang dan `ensure_oauth_client()` sudah dijalankan
+  (`bench migrate` atau `bench --site <site> execute sfa_mobile.setup.ensure_oauth_client`)
+- Server dev diakses dari emulator Android: `http://10.0.2.2:8001` (atau URL LAN/perangkat nyata)
+
+## Menjalankan
+
+```bash
+export PATH="/home/prima-mahartanto/development/flutter/bin:$PATH"
+cd /home/prima-mahartanto/development/sfa_mobile_app
+flutter pub get
+dart run build_runner build   # hanya bila mengubah tabel Drift
+flutter run
+```
+
+Di layar login, isi URL server lalu tekan **Masuk dengan Frappe**. Browser eksternal membuka halaman
+otorisasi Frappe; setelah login, browser mengarahkan kembali ke `sfa_mobile://oauth/callback` dan
+aplikasi menukar authorization code + PKCE verifier menjadi token.
+
+## Konfigurasi OAuth
+
+- Client ID: `sfa-mobile` (public client, `token_endpoint_auth_method = None`)
+- Redirect URI: `sfa_mobile://oauth/callback` (Android intent-filter + iOS URL scheme sudah terpasang)
+- Scope: `all`; PKCE S256
+- Token disimpan di `flutter_secure_storage`; refresh otomatis saat HTTP 401.
+
+## Struktur
+
+```
+lib/
+  main.dart, app.dart              # bootstrap, deep link listener, ProviderScope
+  core/
+    auth/                          # PKCE, OAuth service, AuthController
+    config/, models/, network/     # AppConfig, model data, ApiClient + SfaApi
+    db/                            # Drift cache outlet & kunjungan
+    geo/, media/, map/             # GPS, selfie watermark, MapService (OSM/Google)
+    router/                        # GoRouter + guard status auth
+    storage/, theme/, utils/, widgets/, device/
+  features/
+    auth/        # Splash, Login
+    home/        # HomeShell (4 tab) + Hari Ini (absensi + rute)
+    attendance/  # Panel absen masuk/pulang, riwayat
+    outlets/     # Cari outlet, peta, terdekat, detail, NOO, geo-tag
+    visits/      # Daftar kunjungan, check-in, detail + check-out
+    stock/       # Cek stok, detail stok/promo per gudang, cache offline
+    orders/      # Draft Sales Order (cart), daftar & detail order, antrean sinkron
+    sync/        # Outbox Drift, retry/backoff, konflik, pull master
+    profile/     # Profil, muat ulang, logout
+```
+
+## Sinkron offline-first (Tahap 3)
+
+- Tabel Drift baru (schema v2): `CachedCatalogItems`, `CachedStockSnapshots`, `CachedWarehouses`,
+  `CachedStockOffers`, `CachedOrders`, `SyncOutboxEntries` (termasuk `photo_bytes`, `attempts`,
+  `next_attempt_at`, `conflict_json`).
+- `sync.pull` menyimpan master (outlet, item+barcode/UOM, gudang, snapshot stok, Pricing Rule, order
+  terbaru). Saat offline, cek stok memakai snapshot terakhir + waktu sinkron dan menandai data
+  kedaluwarsa setelah `offline_stock_max_age_hours`.
+- Draft Sales Order selalu masuk outbox lokal lebih dulu lalu didorong ke `sync.push`; UUID idempotent
+  mencegah duplikasi saat retry. Hasil server: `success/exists` (ditandai synced + cache order),
+  `conflict` (data server disimpan, ditandai untuk review), `failed` (retry dengan backoff sampai
+  `max_sync_retries`, lalu manual). Tab **Order** menampilkan antrean, konflik, dan tombol sinkron.
+- Check-in/check-out yang gagal karena jaringan masuk antrean beserta bytes selfie; saat sinkron, foto
+  diunggah lebih dulu ke `/api/method/upload_file` (URL dipertahankan agar tidak unggah ulang), lalu
+  operasi `visit_checkin`/`visit_checkout` dikirim ke `sync.push`.
+- Sinkron otomatis berjalan saat koneksi kembali online (`connectivity_plus`), saat login/beranda,
+  dan saat pull-to-refresh; Sync Log dicatat ke server (status `Success/Partial/Failed`).
+- Estimasi total di layar draft memakai harga server terakhir yang tersimpan dan diberi label estimasi;
+  total final dan peringatan stok/piutang selalu dihitung server saat sinkron.
+
+## Peta
+
+- `SFA Settings.map_provider`: `OSM` (default) atau `Google`.
+- OSM memakai `flutter_map` dengan URL tile dari `SFA Settings.osm_tile_url`; bila belum diatur,
+  aplikasi menampilkan placeholder (tidak memakai tile publik OpenStreetMap untuk produksi).
+- Google memakai `google_maps_flutter` dan `google_mobile_api_key` dari server. Untuk build Android
+  Google Maps, tambahkan juga meta-data `com.google.android.geo.API_KEY` di `AndroidManifest.xml`.
+- `Geocoder` dan `MapRouter` baru berupa interface (tahap berikutnya).
+
+## Konfigurasi native (dev)
+
+- Android: izin lokasi, kamera, internet; `usesCleartextTraffic=true` untuk HTTP lokal; intent-filter
+  scheme `sfa-mobile` host `oauth` path `/callback`.
+- iOS: `NSLocationWhenInUseUsageDescription`, `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`,
+  URL scheme `sfa-mobile`, `NSAllowsArbitraryLoads=true` untuk dev.
+- Untuk produksi: gunakan HTTPS dan cabut pengecualian cleartext/ATS.
+
+## Validasi
+
+```bash
+export PATH="/home/prima-mahartanto/development/flutter/bin:$PATH"
+flutter analyze
+flutter test
+```
+
+Total test Flutter Tahap 3: 45 test lulus (PKCE, OAuth, ApiClient/envelope, model stok/order/sync,
+watermark, repository stok offline, outbox sync/conflict/retry, antrean foto check-in, widget login).
+
+## Tahap 4 (selesai) — penagihan, supervisi, dashboard
+
+Model & API baru:
+- `core/models/billing.dart`: `OutstandingInvoice`, `BillingSummary`, `BillingOutstandingResult`,
+  `PaymentMode`, `PaymentEntryReference`, `PaymentEntryDraft`, `PaymentMutationResult`,
+  `PaymentDraftListResult`.
+- `core/models/supervision.dart`: periode, ringkasan & total metrik, tim, call, kunjungan, rute,
+  peringatan, lokasi (consent/retensi), dashboard pribadi, `RecentOrder`, `DashboardTrendPoint`.
+- `SfaApi`: `billingOutstanding`, `billingPaymentModes`, `createPaymentDraft`, `paymentDraftList`,
+  `paymentDraftDetail`, `submitPayment`, `supervisionSummary`, `supervisionTeam`, `supervisionCalls`,
+  `supervisionVisits`, `supervisionRoutes`, `supervisionAlerts`, `supervisionLocation`, `dashboardMe`.
+- `UserProfile`: getter role `isSalesManager`, `isAccountsUser`, `isCanvasser`, `isSalesUser`, `hasRole`.
+
+Fitur:
+- **Penagihan** (`features/billing/`): daftar faktur outstanding + toggle jatuh tempo, ringkasan total
+  piutang/jatuh tempo, form Draft Pembayaran (jumlah, mode pembayaran dari server, no/tanggal referensi,
+  catatan) dengan idempotensi UUID. Bila jaringan gagal, draft masuk outbox `payment_entry_draft` dan
+  disinkronkan lewat `sync.push` (tanpa duplikat saat retry/konflik). Tab Draft Pembayaran menampilkan
+  status draft/terkonfirmasi; tombol **Konfirmasi Pembayaran** hanya muncul untuk role `Accounts User`
+  (server tetap memverifikasi role).
+- **Dashboard Pribadi** (`features/dashboard/`): pilihan periode Hari Ini/Minggu Ini/Bulan Ini, target vs
+  capaian, piutang, call & strike rate, status absensi, sinkron terakhir, tren omset, kunjungan & order
+  terbaru. Sales Manager tanpa Sales Person melihat agregat tim sesuai scope.
+- **Supervisi Tim** (`features/supervision/`, hanya role Sales Manager): 5 tab — Ringkasan (metrik per
+  anggota + total tim), Tim (status absen, kunjungan hari ini, lokasi/sinkron terakhir, badge mock),
+  Rute (rencana vs aktual + kunjungan additional), Peringatan (luar radius, mock, GPS mati, outlet lama),
+  Lokasi (hanya dengan persetujuan, jendela absen masuk–pulang, masa simpan).
+- Navigasi: route `/dashboard`, `/billing`, `/payment-draft`, `/supervision`; tombol cepat di beranda
+  (Dashboard, Penagihan, dan Supervisi hanya untuk Sales Manager). SyncController menginvalidasi provider
+  billing/supervisi/dashboard setelah sinkron; label antrean `payment_entry_draft` ditambahkan.
+
+Validasi Tahap 4: `flutter analyze` bersih; **53 test Flutter lulus** (termasuk parsing model billing/
+supervisi/dashboard, endpoint & envelope API Tahap 4, repository billing online/offline, outbox
+`payment_entry_draft` tanpa duplikat, konflik sinkron, submit pembayaran).
+
+## Tahap 5 (selesai) — canvasser, cetak nota Bluetooth 58 mm
+
+Dependency baru: `esc_pos_utils_plus ^2.0.4` (ESC/POS) dan `print_bluetooth_thermal ^1.2.5` (printer
+thermal Bluetooth).
+
+Model & API baru:
+- `core/models/canvass.dart`: `CanvassDeposit`, `CanvassStockEntryItem`, `CanvassStockEntry`,
+  `CanvassPaymentBrief`, `CanvassInvoiceItem`, `CanvassInvoice`, `CanvassSession`, hasil mutasi
+  (`CanvassInvoiceMutationResult`, `CanvassPaymentMutationResult`, `CanvassSessionMutationResult`,
+  `CanvassStockMutationResult`), `CanvassWarehouses`, `CanvassVehicleWarehouse`,
+  `CanvassVehicleStockItem`, `CanvassStockResult`, `CanvassHistory`.
+- `SfaApi`: `canvassVehicleWarehouses`, `canvassSessionOpen`, `canvassCurrent`, `canvassCloseSession`,
+  `canvassReconcile`, `canvassSessionList`, `canvassSessionDetail`, `canvassVehicleStock`,
+  `canvassCreateInvoice`, `canvassCreateReturn`, `canvassCreatePayment`, `canvassInvoiceDetail`,
+  `canvassHistory`, `canvassStockLoad`, `canvassStockReturn`.
+- `CanvassRepository` + provider Riverpod: operasi sesi/stok/riwayat online; invoice, retur, dan
+  pembayaran canvass mencoba API langsung lalu fallback ke outbox (`canvass_invoice`, `canvass_return`,
+  `canvass_payment`) dan mendorong `sync.push` (idempotent per UUID, konflik dipetakan ke hasil).
+- SyncController menginvalidasi provider canvass; `SyncRepository` sekarang mengambil `server_name`
+  outbox dari `invoice`/`stock_entry`/`session` selain `order`/`payment`; label antrean canvass di layar Order.
+
+Fitur:
+- **Canvasser** (`features/canvass/`): buka sesi (gudang kendaraan dari server, kas awal, catatan),
+  kartu sesi aktif (total invoiced/collected/returns, kas, selisih, stok kendaraan), jual (Sales Invoice
+  yang stoknya berkurang dari gudang kendaraan, harga & promo server), pembayaran (Payment Entry Draft
+  per faktur), retur (dari faktur asal, qty dapat diubah), tutup sesi dengan setoran (mode pembayaran
+  + referensi), riwayat sesi & nota. Rekonsiliasi akhir sesi dilakukan `Accounts User` lewat server.
+- **Stock User** (`canvass_stock_screen.dart`): pilih mode Muat Stok (sesi Open, gudang asal utama) atau
+  Retur Stok (sesi Closed, gudang tujuan utama), pilih item dari cek stok per gudang, qty, simpan
+  Stock Entry; daftar sesi & gudang mengikuti izin server.
+- **Cetak nota 58 mm** (`core/printer/`): `ReceiptData` menyusun nota penjualan/retur 32 kolom dari
+  detail invoice (header perusahaan, no nota, outlet, item qty × harga, total, pembayaran, sisa);
+  `buildEscPosReceipt` menghasilkan bytes ESC/POS paper `mm58`; `BluetoothPrinterService` memakai
+  `PrintBluetoothThermal` (cek izin Bluetooth, status adapter, daftar perangkat paired, connect,
+  tulis bytes, disconnect); layar `/receipt/:name` menampilkan pratinjau monospace dan mencetak ke
+  printer terpasang, menyimpan MAC printer terakhir di secure storage (`AppConfig.keyPrinterMac`).
+- Navigasi: route `/canvass`, `/canvass-invoice`, `/canvass-payment`, `/canvass-return`,
+  `/canvass-history`, `/canvass-stock`, `/receipt/:name`; tombol cepat beranda **Canvass** (role
+  `Canvasser`) dan **Muat Stok** (role `Stock User`); route cek stok meneruskan query `warehouse`.
+- Konfigurasi native: Android `BLUETOOTH`/`BLUETOOTH_ADMIN` (maxSdk 30), `BLUETOOTH_CONNECT`,
+  `BLUETOOTH_SCAN` (`neverForLocation`); iOS `NSBluetoothAlwaysUsageDescription` dan
+  `NSBluetoothPeripheralUsageDescription`.
+
+Validasi Tahap 5: `flutter analyze` bersih; **60 test Flutter lulus** (termasuk parsing model canvass,
+pratinjau & bytes ESC/POS 58 mm, endpoint/envelope koneksi API, repository canvass online/offline,
+outbox `canvass_invoice`/`canvass_return`/`canvass_payment` tanpa duplikat, konflik sinkron, serta
+operasi sesi/stok/detail nota).
+
+## Validasi Tahap 6 (staging)
+
+Tidak ada perubahan kode Flutter pada Tahap 6. Setelah update dan `bench migrate` staging
+(`sfa-staging.localhost`), `flutter analyze` tetap bersih dan 60 test Flutter lulus.
+
+## Perbaikan 2026-12-30 — envelope respons Frappe & dukungan desktop Linux
+
+- `ApiEnvelope.fromBody` kini membuka wrapper standar Frappe `{"message": ...}` sebelum membaca envelope
+  `status/data/message` aplikasi. Sebelumnya respons nyata dari server (yang selalu dibungkus `message`)
+  terbaca sebagai map kosong sehingga daftar outlet/kunjungan/order tampil kosong di perangkat.
+- Ditambahkan platform Linux (`linux/` runner single-instance + handler `sfa-mobile://`) agar aplikasi
+  dapat dijalankan langsung di desktop untuk uji lokal.
+- Test baru untuk wrapper `message` Frappe (sukses dan konflik); `flutter analyze` bersih,
+  **62 test Flutter lulus**.

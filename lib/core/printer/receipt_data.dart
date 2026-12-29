@@ -1,0 +1,169 @@
+import '../models/canvass.dart';
+import '../utils/format.dart';
+
+class ReceiptItem {
+  const ReceiptItem({
+    required this.name,
+    required this.qty,
+    this.uom,
+    required this.rate,
+    required this.amount,
+    this.isFreeItem = false,
+  });
+
+  final String name;
+  final double qty;
+  final String? uom;
+  final double rate;
+  final double amount;
+  final bool isFreeItem;
+}
+
+class ReceiptData {
+  const ReceiptData({
+    required this.title,
+    required this.invoiceName,
+    required this.dateText,
+    required this.customerName,
+    required this.customerId,
+    this.salesPerson,
+    this.session,
+    this.returnAgainst,
+    required this.items,
+    required this.total,
+    required this.paid,
+    required this.outstanding,
+    this.companyName,
+    this.currency,
+    this.footer = 'Terima kasih',
+  });
+
+  final String title;
+  final String invoiceName;
+  final String dateText;
+  final String customerName;
+  final String customerId;
+  final String? salesPerson;
+  final String? session;
+  final String? returnAgainst;
+  final List<ReceiptItem> items;
+  final double total;
+  final double paid;
+  final double outstanding;
+  final String? companyName;
+  final String? currency;
+  final String footer;
+
+  String get moneyPrefix => (currency ?? '').trim();
+
+  String money(num value) {
+    final formatted = formatMoney(value);
+    return moneyPrefix.isEmpty ? formatted : '$moneyPrefix $formatted';
+  }
+
+  factory ReceiptData.fromInvoice(CanvassInvoice invoice, {String? companyName}) {
+    final items = invoice.items
+        .map(
+          (item) => ReceiptItem(
+            name: item.itemName ?? item.itemCode,
+            qty: item.qty,
+            uom: item.uom,
+            rate: item.rate,
+            amount: item.amount,
+            isFreeItem: item.isFreeItem,
+          ),
+        )
+        .toList();
+    return ReceiptData(
+      title: invoice.isReturn ? 'NOTA RETUR' : 'NOTA PENJUALAN',
+      invoiceName: invoice.name,
+      dateText: formatDate(invoice.postingDate ?? invoice.creation),
+      customerName: invoice.customerName ?? invoice.customer ?? '-',
+      customerId: invoice.customer ?? '-',
+      salesPerson: invoice.salesPerson,
+      session: invoice.session,
+      returnAgainst: invoice.returnAgainst,
+      items: items,
+      total: invoice.grandTotal,
+      paid: invoice.paidAmount > 0
+          ? invoice.paidAmount
+          : (invoice.grandTotal - invoice.outstandingAmount).clamp(0, double.infinity),
+      outstanding: invoice.outstandingAmount,
+      companyName: companyName,
+      currency: invoice.currency,
+    );
+  }
+
+  List<String> previewLines({int width = 32}) {
+    final lines = <String>[];
+    lines.add(_center(title, width));
+    if (companyName != null && companyName!.trim().isNotEmpty) {
+      lines.addAll(_wrap(companyName!, width).map((e) => _center(e, width)));
+    }
+    lines.add('-' * width);
+    lines.addAll(_wrap('No: $invoiceName', width));
+    lines.addAll(_wrap('Tgl: $dateText', width));
+    lines.addAll(_wrap('Outlet: $customerName', width));
+    lines.addAll(_wrap('Customer: $customerId', width));
+    if (salesPerson != null && salesPerson!.isNotEmpty) {
+      lines.addAll(_wrap('Sales: $salesPerson', width));
+    }
+    if (session != null && session!.isNotEmpty) {
+      lines.addAll(_wrap('Sesi: $session', width));
+    }
+    if (returnAgainst != null && returnAgainst!.isNotEmpty) {
+      lines.addAll(_wrap('Retur dari: $returnAgainst', width));
+    }
+    lines.add('-' * width);
+    for (final item in items) {
+      lines.addAll(_wrap(item.name, width));
+      final qtyText = '${formatQty(item.qty)} ${item.uom ?? ''}'.trim();
+      final left = item.isFreeItem
+          ? '$qtyText x BONUS'
+          : '$qtyText x ${money(item.rate)}';
+      final amountText = item.isFreeItem ? '0' : money(item.amount);
+      lines.add(_leftRight(left, amountText, width));
+    }
+    lines.add('-' * width);
+    lines.add(_leftRight('Total', money(total), width));
+    lines.add(_leftRight('Dibayar', money(paid), width));
+    lines.add(_leftRight('Sisa', money(outstanding), width));
+    lines.add('-' * width);
+    lines.add(_center(footer, width));
+    return lines;
+  }
+
+  String previewText({int width = 32}) => previewLines(width: width).join('\n');
+
+  static String _leftRight(String left, String right, int width) {
+    var text = left;
+    final room = width - right.length - 1;
+    if (text.length > room) {
+      text = room <= 0 ? '' : text.substring(0, room);
+    }
+    final pad = width - text.length - right.length;
+    return '$text${' ' * (pad < 1 ? 1 : pad)}$right';
+  }
+
+  static String _center(String text, int width) {
+    if (text.length >= width) return text.substring(0, width);
+    final pad = (width - text.length) ~/ 2;
+    return '${' ' * pad}$text';
+  }
+
+  static List<String> _wrap(String text, int width) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return const [''];
+    if (trimmed.length <= width) return [trimmed];
+    final result = <String>[];
+    var remaining = trimmed;
+    while (remaining.length > width) {
+      var cut = remaining.lastIndexOf(' ', width);
+      if (cut <= 0) cut = width;
+      result.add(remaining.substring(0, cut).trimRight());
+      remaining = remaining.substring(cut).trimLeft();
+    }
+    if (remaining.isNotEmpty) result.add(remaining);
+    return result;
+  }
+}

@@ -1,0 +1,173 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/config/app_config.dart';
+import '../../core/config_providers.dart';
+import '../auth/auth_controller.dart';
+
+class ProfileScreen extends ConsumerWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authControllerProvider);
+    final profile = auth.profile;
+    final theme = Theme.of(context);
+    final initials = _initials(profile?.fullName ?? profile?.user ?? '?');
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        const SizedBox(height: 16),
+        Center(
+          child: CircleAvatar(
+            radius: 36,
+            child: Text(
+              initials,
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: Text(
+            profile?.fullName ?? '-',
+            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ),
+        Center(
+          child: Text(
+            profile?.user ?? '-',
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        if (profile?.email != null)
+          Center(
+            child: Text(profile!.email!, style: theme.textTheme.bodySmall),
+          ),
+        if (profile != null && !profile.isSfaUser)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Akun ini belum ditautkan ke Employee untuk SFA. Hubungi admin bila fitur absensi/kunjungan ditolak.',
+              style: TextStyle(fontSize: 12, color: Colors.orange),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        const SizedBox(height: 16),
+        Card(
+          child: Column(
+            children: [
+              _row('Role', profile?.roles.join(', ') ?? '-'),
+              _row(
+                'Employee',
+                [
+                  if (profile?.employeeNameDisplay != null) profile!.employeeNameDisplay!,
+                  if (profile?.employeeName != null) '(${profile!.employeeName})',
+                ].join(' '),
+              ),
+              _row('Sales Person', profile?.salesPerson ?? '-'),
+              _row('Company', profile?.company ?? '-'),
+              _row('Territory', (profile?.territories ?? const []).join(', ')),
+              _row('Gudang', (profile?.warehouses ?? const []).join(', ')),
+            ],
+          ),
+        ),
+        Card(
+          child: Column(
+            children: [
+              _row('Server', auth.serverUrl),
+              _row('Map Provider', ref.watch(sfaConfigProvider).mapProvider),
+              _row('Versi App', AppConfig.appVersion),
+            ],
+          ),
+        ),
+        if (auth.error != null)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              auth.error!,
+              style: TextStyle(color: theme.colorScheme.error),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: auth.busy
+                      ? null
+                      : () async {
+                          await ref.read(authControllerProvider.notifier).reloadProfile();
+                          if (!context.mounted) return;
+                          if (ref.read(authControllerProvider).error == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Profil diperbarui.')),
+                            );
+                          }
+                        },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Muat Ulang Profil'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  onPressed: () => _confirmLogout(context, ref),
+                  icon: const Icon(Icons.logout),
+                  label: const Text('Keluar'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
+  }
+
+  Widget _row(String label, String value) {
+    return ListTile(
+      dense: true,
+      title: Text(label, style: const TextStyle(fontSize: 12)),
+      subtitle: Text(
+        value.trim().isEmpty ? '-' : value,
+        style: const TextStyle(fontSize: 14),
+      ),
+    );
+  }
+
+  Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Keluar dari aplikasi?'),
+        content: const Text('Anda perlu login kembali untuk menggunakan aplikasi.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await ref.read(authControllerProvider.notifier).logout();
+    }
+  }
+}
+

@@ -1,0 +1,14 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/models/outlet.dart';
+import 'outlet_repository.dart';
+
+final outletsQueryProvider =
+    FutureProvider.autoDispose.family<OutletsResult, String>((ref, query) {
+  return ref.watch(outletRepositoryProvider).getOutlets(search: query);
+});
+
+final outletDetailProvider =
+    FutureProvider.autoDispose.family<OutletDetail, String>((ref, customer) {
+  return ref.watch(outletRepositoryProvider).getOutletDetail(customer);
+});
