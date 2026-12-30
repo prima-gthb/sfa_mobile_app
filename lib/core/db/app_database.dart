@@ -11,10 +11,13 @@ import '../models/outlet.dart';
 import '../models/sales_order.dart';
 import '../models/stock.dart';
 import '../models/visit.dart';
+import 'owner_scope.dart';
 
 part 'app_database.g.dart';
 
 class CachedOutlets extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
   TextColumn get name => text()();
   TextColumn get customerName => text()();
   TextColumn get territory => text().nullable()();
@@ -29,10 +32,12 @@ class CachedOutlets extends Table {
   DateTimeColumn get syncedAt => dateTime()();
 
   @override
-  Set<Column> get primaryKey => {name};
+  Set<Column> get primaryKey => {ownerServer, ownerUser, name};
 }
 
 class CachedVisits extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
   TextColumn get name => text()();
   TextColumn get uuid => text().nullable()();
   TextColumn get customer => text().nullable()();
@@ -43,19 +48,23 @@ class CachedVisits extends Table {
   DateTimeColumn get syncedAt => dateTime()();
 
   @override
-  Set<Column> get primaryKey => {name};
+  Set<Column> get primaryKey => {ownerServer, ownerUser, name};
 }
 
 class KvEntries extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
   TextColumn get key => text()();
   TextColumn get value => text()();
   DateTimeColumn get updatedAt => dateTime()();
 
   @override
-  Set<Column> get primaryKey => {key};
+  Set<Column> get primaryKey => {ownerServer, ownerUser, key};
 }
 
 class CachedCatalogItems extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
   TextColumn get itemCode => text()();
   TextColumn get itemName => text()();
   TextColumn get itemGroup => text().nullable()();
@@ -71,10 +80,12 @@ class CachedCatalogItems extends Table {
   DateTimeColumn get syncedAt => dateTime()();
 
   @override
-  Set<Column> get primaryKey => {itemCode};
+  Set<Column> get primaryKey => {ownerServer, ownerUser, itemCode};
 }
 
 class CachedStockSnapshots extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
   TextColumn get itemCode => text()();
   TextColumn get warehouse => text()();
   RealColumn get actualQty => real()();
@@ -84,10 +95,12 @@ class CachedStockSnapshots extends Table {
   DateTimeColumn get syncedAt => dateTime()();
 
   @override
-  Set<Column> get primaryKey => {itemCode, warehouse};
+  Set<Column> get primaryKey => {ownerServer, ownerUser, itemCode, warehouse};
 }
 
 class CachedWarehouses extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
   TextColumn get name => text()();
   TextColumn get warehouseName => text()();
   TextColumn get company => text().nullable()();
@@ -95,10 +108,12 @@ class CachedWarehouses extends Table {
   DateTimeColumn get syncedAt => dateTime()();
 
   @override
-  Set<Column> get primaryKey => {name};
+  Set<Column> get primaryKey => {ownerServer, ownerUser, name};
 }
 
 class CachedStockOffers extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
   TextColumn get customer => text()();
   TextColumn get itemCode => text()();
   TextColumn get searchText => text()();
@@ -107,10 +122,12 @@ class CachedStockOffers extends Table {
   DateTimeColumn get syncedAt => dateTime()();
 
   @override
-  Set<Column> get primaryKey => {customer, itemCode};
+  Set<Column> get primaryKey => {ownerServer, ownerUser, customer, itemCode};
 }
 
 class CachedOrders extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
   TextColumn get name => text()();
   TextColumn get uuid => text().nullable()();
   TextColumn get customer => text().nullable()();
@@ -124,10 +141,12 @@ class CachedOrders extends Table {
   DateTimeColumn get syncedAt => dateTime()();
 
   @override
-  Set<Column> get primaryKey => {name};
+  Set<Column> get primaryKey => {ownerServer, ownerUser, name};
 }
 
 class SyncOutboxEntries extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
   TextColumn get opUuid => text()();
   TextColumn get opType => text()();
   TextColumn get payloadJson => text()();
@@ -144,7 +163,7 @@ class SyncOutboxEntries extends Table {
   TextColumn get uploadedPhotoUrl => text().nullable()();
 
   @override
-  Set<Column> get primaryKey => {opUuid};
+  Set<Column> get primaryKey => {ownerServer, ownerUser, opUuid};
 }
 
 class CachedStockOfferEntry {
@@ -172,35 +191,234 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async => m.createAll(),
-        onUpgrade: (m, from, to) async {
-          await m.createAll();
-          if (from < 3) {
-            final columns = await customSelect(
-              'PRAGMA table_info(cached_catalog_items)',
-            ).get();
-            final hasDisabled = columns.any(
-              (row) => row.read<String>('name') == 'disabled',
-            );
-            if (!hasDisabled) {
-              await m.addColumn(cachedCatalogItems, cachedCatalogItems.disabled);
-            }
-            await into(kvEntries).insertOnConflictUpdate(
-              KvEntriesCompanion.insert(
-                key: catalogFullRefreshPendingKey,
-                value: '1',
-                updatedAt: DateTime.now(),
-              ),
-            );
-          }
-        },
-      );
+    onCreate: (m) async => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      await m.createAll();
+      if (from < 3) {
+        if (!await _hasColumn('cached_catalog_items', 'disabled')) {
+          await m.addColumn(cachedCatalogItems, cachedCatalogItems.disabled);
+        }
+      }
+      if (from < 4) {
+        await _upgradeToOwnerScope(m);
+      }
+      if (from < 3) {
+        await into(kvEntries).insertOnConflictUpdate(
+          KvEntriesCompanion.insert(
+            ownerServer: const Value(''),
+            ownerUser: const Value(''),
+            key: catalogFullRefreshPendingKey,
+            value: '1',
+            updatedAt: DateTime.now(),
+          ),
+        );
+      }
+    },
+  );
 
-  Future<void> cacheOutlets(List<Outlet> outlets) async {
+  Future<bool> _hasColumn(String table, String column) async {
+    final columns = await customSelect('PRAGMA table_info($table)').get();
+    return columns.any((row) => row.read<String>('name') == column);
+  }
+
+  Future<void> _upgradeToOwnerScope(Migrator m) async {
+    if (!await _hasColumn('cached_outlets', 'owner_server')) {
+      await m.alterTable(
+        TableMigration(
+          cachedOutlets,
+          newColumns: [cachedOutlets.ownerServer, cachedOutlets.ownerUser],
+        ),
+      );
+    }
+    if (!await _hasColumn('cached_visits', 'owner_server')) {
+      await m.alterTable(
+        TableMigration(
+          cachedVisits,
+          newColumns: [cachedVisits.ownerServer, cachedVisits.ownerUser],
+        ),
+      );
+    }
+    if (!await _hasColumn('kv_entries', 'owner_server')) {
+      await m.alterTable(
+        TableMigration(
+          kvEntries,
+          newColumns: [kvEntries.ownerServer, kvEntries.ownerUser],
+        ),
+      );
+    }
+    if (!await _hasColumn('cached_catalog_items', 'owner_server')) {
+      await m.alterTable(
+        TableMigration(
+          cachedCatalogItems,
+          newColumns: [
+            cachedCatalogItems.ownerServer,
+            cachedCatalogItems.ownerUser,
+          ],
+        ),
+      );
+    }
+    if (!await _hasColumn('cached_stock_snapshots', 'owner_server')) {
+      await m.alterTable(
+        TableMigration(
+          cachedStockSnapshots,
+          newColumns: [
+            cachedStockSnapshots.ownerServer,
+            cachedStockSnapshots.ownerUser,
+          ],
+        ),
+      );
+    }
+    if (!await _hasColumn('cached_warehouses', 'owner_server')) {
+      await m.alterTable(
+        TableMigration(
+          cachedWarehouses,
+          newColumns: [
+            cachedWarehouses.ownerServer,
+            cachedWarehouses.ownerUser,
+          ],
+        ),
+      );
+    }
+    if (!await _hasColumn('cached_stock_offers', 'owner_server')) {
+      await m.alterTable(
+        TableMigration(
+          cachedStockOffers,
+          newColumns: [
+            cachedStockOffers.ownerServer,
+            cachedStockOffers.ownerUser,
+          ],
+        ),
+      );
+    }
+    if (!await _hasColumn('cached_orders', 'owner_server')) {
+      await m.alterTable(
+        TableMigration(
+          cachedOrders,
+          newColumns: [cachedOrders.ownerServer, cachedOrders.ownerUser],
+        ),
+      );
+    }
+    if (!await _hasColumn('sync_outbox_entries', 'owner_server')) {
+      await m.alterTable(
+        TableMigration(
+          syncOutboxEntries,
+          newColumns: [
+            syncOutboxEntries.ownerServer,
+            syncOutboxEntries.ownerUser,
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> claimLegacyOwner(OwnerScope owner) async {
+    if (!owner.isValid) return;
+    await transaction(() async {
+      await _claimTable('cached_outlets', const ['name'], owner);
+      await _claimTable('cached_visits', const ['name'], owner);
+      await _claimTable('kv_entries', const ['key'], owner);
+      await _claimTable('cached_catalog_items', const ['item_code'], owner);
+      await _claimTable('cached_stock_snapshots', const [
+        'item_code',
+        'warehouse',
+      ], owner);
+      await _claimTable('cached_warehouses', const ['name'], owner);
+      await _claimTable('cached_stock_offers', const [
+        'customer',
+        'item_code',
+      ], owner);
+      await _claimTable('cached_orders', const ['name'], owner);
+      await _claimTable('sync_outbox_entries', const ['op_uuid'], owner);
+    });
+  }
+
+  Future<void> _claimTable(
+    String table,
+    List<String> pkColumns,
+    OwnerScope owner,
+  ) async {
+    final pkMatch = pkColumns.map((c) => 't."$c" = $table."$c"').join(' AND ');
+    await customStatement(
+      'DELETE FROM $table WHERE (owner_server = \'\' OR owner_user = \'\') '
+      'AND EXISTS (SELECT 1 FROM $table AS t WHERE t.owner_server = ? AND t.owner_user = ? '
+      'AND $pkMatch)',
+      [owner.server, owner.user],
+    );
+    await customStatement(
+      'UPDATE $table SET owner_server = ?, owner_user = ? '
+      'WHERE owner_server = \'\' OR owner_user = \'\'',
+      [owner.server, owner.user],
+    );
+  }
+
+  Future<void> clearOwnerData(OwnerScope owner) async {
+    if (!owner.isValid) return;
+    await transaction(() async {
+      await (delete(cachedOutlets)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(cachedVisits)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(kvEntries)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(cachedCatalogItems)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(cachedStockSnapshots)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(cachedWarehouses)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(cachedStockOffers)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(cachedOrders)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(syncOutboxEntries)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+    });
+  }
+
+  Future<void> cacheOutlets(
+    List<Outlet> outlets, {
+    required OwnerScope owner,
+  }) async {
     final now = DateTime.now();
     await batch((batch) {
       batch.insertAllOnConflictUpdate(
@@ -209,6 +427,8 @@ class AppDatabase extends _$AppDatabase {
             .where((o) => o.name.isNotEmpty)
             .map(
               (o) => CachedOutletsCompanion.insert(
+                ownerServer: Value(owner.server),
+                ownerUser: Value(owner.user),
                 name: o.name,
                 customerName: o.customerName,
                 territory: Value(o.territory),
@@ -228,8 +448,15 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  Future<List<Outlet>> getCachedOutlets({String? search}) async {
-    final query = select(cachedOutlets);
+  Future<List<Outlet>> getCachedOutlets({
+    required OwnerScope owner,
+    String? search,
+  }) async {
+    final query = select(cachedOutlets)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      );
     final term = search?.trim().toLowerCase();
     if (term != null && term.isNotEmpty) {
       query.where(
@@ -244,15 +471,22 @@ class AppDatabase extends _$AppDatabase {
     return rows.map(_outletFromRow).toList();
   }
 
-  Future<DateTime?> outletsSyncedAt() async {
+  Future<DateTime?> outletsSyncedAt({required OwnerScope owner}) async {
     final query = select(cachedOutlets)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      )
       ..orderBy([(t) => OrderingTerm.desc(t.syncedAt)])
       ..limit(1);
     final row = await query.getSingleOrNull();
     return row?.syncedAt;
   }
 
-  Future<void> cacheVisits(List<Visit> visits) async {
+  Future<void> cacheVisits(
+    List<Visit> visits, {
+    required OwnerScope owner,
+  }) async {
     final now = DateTime.now();
     await batch((batch) {
       batch.insertAllOnConflictUpdate(
@@ -261,6 +495,8 @@ class AppDatabase extends _$AppDatabase {
             .where((v) => v.name.isNotEmpty)
             .map(
               (v) => CachedVisitsCompanion.insert(
+                ownerServer: Value(owner.server),
+                ownerUser: Value(owner.user),
                 name: v.name,
                 uuid: Value(v.uuid),
                 customer: Value(v.customer),
@@ -276,8 +512,12 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  Future<List<Visit>> getCachedVisits() async {
+  Future<List<Visit>> getCachedVisits({required OwnerScope owner}) async {
     final query = select(cachedVisits)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      )
       ..orderBy([
         (t) => OrderingTerm.desc(t.checkinTime),
         (t) => OrderingTerm.desc(t.syncedAt),
@@ -286,7 +526,9 @@ class AppDatabase extends _$AppDatabase {
     final result = <Visit>[];
     for (final row in rows) {
       try {
-        result.add(Visit.fromJson(jsonDecode(row.payloadJson) as Map<String, dynamic>));
+        result.add(
+          Visit.fromJson(jsonDecode(row.payloadJson) as Map<String, dynamic>),
+        );
       } catch (_) {
         // lewati cache rusak
       }
@@ -294,34 +536,61 @@ class AppDatabase extends _$AppDatabase {
     return result;
   }
 
-  Future<DateTime?> visitsSyncedAt() async {
+  Future<DateTime?> visitsSyncedAt({required OwnerScope owner}) async {
     final query = select(cachedVisits)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      )
       ..orderBy([(t) => OrderingTerm.desc(t.syncedAt)])
       ..limit(1);
     final row = await query.getSingleOrNull();
     return row?.syncedAt;
   }
 
-  Future<void> setKv(String key, String value) async {
+  Future<void> setKv(
+    String key,
+    String value, {
+    required OwnerScope owner,
+  }) async {
     await into(kvEntries).insertOnConflictUpdate(
-      KvEntriesCompanion.insert(key: key, value: value, updatedAt: DateTime.now()),
+      KvEntriesCompanion.insert(
+        ownerServer: Value(owner.server),
+        ownerUser: Value(owner.user),
+        key: key,
+        value: value,
+        updatedAt: DateTime.now(),
+      ),
     );
   }
 
-  Future<String?> getKv(String key) async {
-    final row = await (select(kvEntries)..where((t) => t.key.equals(key))).getSingleOrNull();
+  Future<String?> getKv(String key, {required OwnerScope owner}) async {
+    final row =
+        await (select(kvEntries)..where(
+              (t) =>
+                  t.ownerServer.equals(owner.server) &
+                  t.ownerUser.equals(owner.user) &
+                  t.key.equals(key),
+            ))
+            .getSingleOrNull();
     return row?.value;
   }
 
   Future<void> cacheCatalogItems(
     List<CatalogItem> items, {
+    required OwnerScope owner,
     DateTime? syncedAt,
     bool replace = false,
   }) async {
     final now = syncedAt ?? DateTime.now();
     await transaction(() async {
       if (replace) {
-        await delete(cachedCatalogItems).go();
+        await (delete(cachedCatalogItems)..where(
+              (t) =>
+                  t.ownerServer.equals(owner.server) &
+                  t.ownerUser.equals(owner.user),
+            ))
+            .go();
       }
       await batch((batch) {
         batch.insertAllOnConflictUpdate(
@@ -330,6 +599,8 @@ class AppDatabase extends _$AppDatabase {
               .where((item) => item.itemCode.isNotEmpty)
               .map(
                 (item) => CachedCatalogItemsCompanion.insert(
+                  ownerServer: Value(owner.server),
+                  ownerUser: Value(owner.user),
                   itemCode: item.itemCode,
                   itemName: item.itemName,
                   itemGroup: Value(item.itemGroup),
@@ -340,8 +611,12 @@ class AppDatabase extends _$AppDatabase {
                   hasBatchNo: item.hasBatchNo,
                   hasSerialNo: item.hasSerialNo,
                   image: Value(item.image),
-                  barcodesJson: jsonEncode(item.barcodes.map((e) => e.toJson()).toList()),
-                  uomsJson: jsonEncode(item.uoms.map((e) => e.toJson()).toList()),
+                  barcodesJson: jsonEncode(
+                    item.barcodes.map((e) => e.toJson()).toList(),
+                  ),
+                  uomsJson: jsonEncode(
+                    item.uoms.map((e) => e.toJson()).toList(),
+                  ),
                   syncedAt: now,
                 ),
               )
@@ -351,10 +626,18 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  Future<List<CatalogItem>> getCachedCatalogItems() async {
-    final rows = await (select(cachedCatalogItems)
-          ..orderBy([(t) => OrderingTerm.asc(t.itemName)]))
-        .get();
+  Future<List<CatalogItem>> getCachedCatalogItems({
+    required OwnerScope owner,
+  }) async {
+    final rows =
+        await (select(cachedCatalogItems)
+              ..where(
+                (t) =>
+                    t.ownerServer.equals(owner.server) &
+                    t.ownerUser.equals(owner.user),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.itemName)]))
+            .get();
     return rows.map((row) {
       List<dynamic> barcodes = const [];
       List<dynamic> uoms = const [];
@@ -387,18 +670,31 @@ class AppDatabase extends _$AppDatabase {
     }).toList();
   }
 
-  Future<DateTime?> catalogSyncedAt() async {
+  Future<DateTime?> catalogSyncedAt({required OwnerScope owner}) async {
     final query = select(cachedCatalogItems)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      )
       ..orderBy([(t) => OrderingTerm.desc(t.syncedAt)])
       ..limit(1);
     final row = await query.getSingleOrNull();
     return row?.syncedAt;
   }
 
-  Future<void> cacheWarehouses(List<WarehouseInfo> warehouses, {DateTime? syncedAt}) async {
+  Future<void> cacheWarehouses(
+    List<WarehouseInfo> warehouses, {
+    required OwnerScope owner,
+    DateTime? syncedAt,
+  }) async {
     final now = syncedAt ?? DateTime.now();
     await transaction(() async {
-      await delete(cachedWarehouses).go();
+      await (delete(cachedWarehouses)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
       await batch((batch) {
         batch.insertAll(
           cachedWarehouses,
@@ -406,6 +702,8 @@ class AppDatabase extends _$AppDatabase {
               .where((w) => w.name.isNotEmpty)
               .map(
                 (w) => CachedWarehousesCompanion.insert(
+                  ownerServer: Value(owner.server),
+                  ownerUser: Value(owner.user),
                   name: w.name,
                   warehouseName: w.warehouseName,
                   company: Value(w.company),
@@ -419,10 +717,18 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  Future<List<WarehouseInfo>> getCachedWarehouses() async {
-    final rows = await (select(cachedWarehouses)
-          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-        .get();
+  Future<List<WarehouseInfo>> getCachedWarehouses({
+    required OwnerScope owner,
+  }) async {
+    final rows =
+        await (select(cachedWarehouses)
+              ..where(
+                (t) =>
+                    t.ownerServer.equals(owner.server) &
+                    t.ownerUser.equals(owner.user),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+            .get();
     return rows
         .map(
           (row) => WarehouseInfo(
@@ -437,18 +743,28 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> cacheStockSnapshots(
     List<StockSnapshotRow> rows, {
+    required OwnerScope owner,
     DateTime? syncedAt,
   }) async {
     final now = syncedAt ?? DateTime.now();
     await transaction(() async {
-      await delete(cachedStockSnapshots).go();
+      await (delete(cachedStockSnapshots)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
       await batch((batch) {
         batch.insertAllOnConflictUpdate(
           cachedStockSnapshots,
           rows
-              .where((row) => row.itemCode.isNotEmpty && row.warehouse.isNotEmpty)
+              .where(
+                (row) => row.itemCode.isNotEmpty && row.warehouse.isNotEmpty,
+              )
               .map(
                 (row) => CachedStockSnapshotsCompanion.insert(
+                  ownerServer: Value(owner.server),
+                  ownerUser: Value(owner.user),
                   itemCode: row.itemCode,
                   warehouse: row.warehouse,
                   actualQty: row.actualQty,
@@ -464,8 +780,15 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  Future<List<StockSnapshotRow>> getCachedStockSnapshots({String? itemCode}) async {
-    final query = select(cachedStockSnapshots);
+  Future<List<StockSnapshotRow>> getCachedStockSnapshots({
+    required OwnerScope owner,
+    String? itemCode,
+  }) async {
+    final query = select(cachedStockSnapshots)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      );
     if (itemCode != null && itemCode.isNotEmpty) {
       query.where((t) => t.itemCode.equals(itemCode));
     }
@@ -487,6 +810,7 @@ class AppDatabase extends _$AppDatabase {
   Future<void> cacheStockOffers(
     String customer,
     List<StockItem> items, {
+    required OwnerScope owner,
     DateTime? syncedAt,
   }) async {
     final now = syncedAt ?? DateTime.now();
@@ -498,12 +822,17 @@ class AppDatabase extends _$AppDatabase {
             .where((item) => item.itemCode.isNotEmpty)
             .map(
               (item) => CachedStockOffersCompanion.insert(
+                ownerServer: Value(owner.server),
+                ownerUser: Value(owner.user),
                 customer: key,
                 itemCode: item.itemCode,
                 searchText:
                     '${item.itemCode} ${item.itemName} ${item.itemGroup ?? ''} ${item.brand ?? ''}'
                         .toLowerCase(),
-                barcodeText: item.barcodes.map((b) => b.barcode).join(' ').toLowerCase(),
+                barcodeText: item.barcodes
+                    .map((b) => b.barcode)
+                    .join(' ')
+                    .toLowerCase(),
                 payloadJson: jsonEncode(item.toJson()),
                 syncedAt: now,
               ),
@@ -514,17 +843,26 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<List<CachedStockOfferEntry>> getCachedStockOffers({
+    required OwnerScope owner,
     required String customer,
   }) async {
     final key = customer.trim();
-    final rows = await (select(cachedStockOffers)
-          ..where((t) => t.customer.equals(key))
-          ..orderBy([(t) => OrderingTerm.asc(t.itemCode)]))
-        .get();
+    final rows =
+        await (select(cachedStockOffers)
+              ..where(
+                (t) =>
+                    t.ownerServer.equals(owner.server) &
+                    t.ownerUser.equals(owner.user) &
+                    t.customer.equals(key),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.itemCode)]))
+            .get();
     final result = <CachedStockOfferEntry>[];
     for (final row in rows) {
       try {
-        final item = StockItem.fromJson(jsonDecode(row.payloadJson) as Map<String, dynamic>);
+        final item = StockItem.fromJson(
+          jsonDecode(row.payloadJson) as Map<String, dynamic>,
+        );
         result.add(CachedStockOfferEntry(item: item, syncedAt: row.syncedAt));
       } catch (_) {
         // lewati payload rusak
@@ -533,7 +871,11 @@ class AppDatabase extends _$AppDatabase {
     return result;
   }
 
-  Future<void> cacheOrders(List<SalesOrder> orders, {DateTime? syncedAt}) async {
+  Future<void> cacheOrders(
+    List<SalesOrder> orders, {
+    required OwnerScope owner,
+    DateTime? syncedAt,
+  }) async {
     final now = syncedAt ?? DateTime.now();
     await batch((batch) {
       batch.insertAllOnConflictUpdate(
@@ -542,6 +884,8 @@ class AppDatabase extends _$AppDatabase {
             .where((order) => order.name.isNotEmpty)
             .map(
               (order) => CachedOrdersCompanion.insert(
+                ownerServer: Value(owner.server),
+                ownerUser: Value(owner.user),
                 name: order.name,
                 uuid: Value(order.customSfaUuid),
                 customer: Value(order.customer),
@@ -560,8 +904,12 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  Future<List<SalesOrder>> getCachedOrders() async {
+  Future<List<SalesOrder>> getCachedOrders({required OwnerScope owner}) async {
     final query = select(cachedOrders)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      )
       ..orderBy([
         (t) => OrderingTerm.desc(t.transactionDate),
         (t) => OrderingTerm.desc(t.syncedAt),
@@ -570,25 +918,44 @@ class AppDatabase extends _$AppDatabase {
     final result = <SalesOrder>[];
     for (final row in rows) {
       try {
-        result.add(SalesOrder.fromJson(jsonDecode(row.payloadJson) as Map<String, dynamic>));
+        result.add(
+          SalesOrder.fromJson(
+            jsonDecode(row.payloadJson) as Map<String, dynamic>,
+          ),
+        );
       } catch (_) {}
     }
     return result;
   }
 
-  Future<SalesOrder?> getCachedOrder(String name) async {
-    final row = await (select(cachedOrders)..where((t) => t.name.equals(name)))
-        .getSingleOrNull();
+  Future<SalesOrder?> getCachedOrder(
+    String name, {
+    required OwnerScope owner,
+  }) async {
+    final row =
+        await (select(cachedOrders)..where(
+              (t) =>
+                  t.ownerServer.equals(owner.server) &
+                  t.ownerUser.equals(owner.user) &
+                  t.name.equals(name),
+            ))
+            .getSingleOrNull();
     if (row == null) return null;
     try {
-      return SalesOrder.fromJson(jsonDecode(row.payloadJson) as Map<String, dynamic>);
+      return SalesOrder.fromJson(
+        jsonDecode(row.payloadJson) as Map<String, dynamic>,
+      );
     } catch (_) {
       return null;
     }
   }
 
-  Future<DateTime?> ordersSyncedAt() async {
+  Future<DateTime?> ordersSyncedAt({required OwnerScope owner}) async {
     final query = select(cachedOrders)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      )
       ..orderBy([(t) => OrderingTerm.desc(t.syncedAt)])
       ..limit(1);
     final row = await query.getSingleOrNull();
@@ -596,19 +963,27 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<bool> enqueueOutbox({
+    required OwnerScope owner,
     required String opUuid,
     required String opType,
     required String payloadJson,
     Uint8List? photoBytes,
     String? attachmentName,
   }) async {
-    final existing = await (select(syncOutboxEntries)
-          ..where((t) => t.opUuid.equals(opUuid)))
-        .getSingleOrNull();
+    final existing =
+        await (select(syncOutboxEntries)..where(
+              (t) =>
+                  t.ownerServer.equals(owner.server) &
+                  t.ownerUser.equals(owner.user) &
+                  t.opUuid.equals(opUuid),
+            ))
+            .getSingleOrNull();
     if (existing != null) return false;
     final now = DateTime.now();
     await into(syncOutboxEntries).insert(
       SyncOutboxEntriesCompanion.insert(
+        ownerServer: Value(owner.server),
+        ownerUser: Value(owner.user),
         opUuid: opUuid,
         opType: opType,
         payloadJson: payloadJson,
@@ -628,8 +1003,15 @@ class AppDatabase extends _$AppDatabase {
     return true;
   }
 
-  Future<List<SyncOutboxEntry>> getOutboxEntries({List<String>? statuses}) async {
-    final query = select(syncOutboxEntries);
+  Future<List<SyncOutboxEntry>> getOutboxEntries({
+    required OwnerScope owner,
+    List<String>? statuses,
+  }) async {
+    final query = select(syncOutboxEntries)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      );
     if (statuses != null && statuses.isNotEmpty) {
       query.where((t) => t.status.isIn(statuses));
     }
@@ -637,12 +1019,18 @@ class AppDatabase extends _$AppDatabase {
     return query.get();
   }
 
-  Future<List<SyncOutboxEntry>> getDueOutboxEntries(DateTime now) async {
+  Future<List<SyncOutboxEntry>> getDueOutboxEntries(
+    DateTime now, {
+    required OwnerScope owner,
+  }) async {
     final query = select(syncOutboxEntries)
       ..where(
         (t) =>
+            t.ownerServer.equals(owner.server) &
+            t.ownerUser.equals(owner.user) &
             t.status.equals('pending') &
-            (t.nextAttemptAt.isNull() | t.nextAttemptAt.isSmallerOrEqualValue(now)),
+            (t.nextAttemptAt.isNull() |
+                t.nextAttemptAt.isSmallerOrEqualValue(now)),
       )
       ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
     return query.get();
@@ -650,6 +1038,7 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> updateOutboxEntry(
     String opUuid, {
+    required OwnerScope owner,
     Value<String>? status,
     Value<int>? attempts,
     Value<String?>? lastError,
@@ -658,26 +1047,48 @@ class AppDatabase extends _$AppDatabase {
     Value<DateTime?>? nextAttemptAt,
     Value<String?>? uploadedPhotoUrl,
   }) async {
-    await (update(syncOutboxEntries)..where((t) => t.opUuid.equals(opUuid))).write(
-      SyncOutboxEntriesCompanion(
-        status: status ?? const Value.absent(),
-        attempts: attempts ?? const Value.absent(),
-        lastError: lastError ?? const Value.absent(),
-        serverName: serverName ?? const Value.absent(),
-        conflictJson: conflictJson ?? const Value.absent(),
-        nextAttemptAt: nextAttemptAt ?? const Value.absent(),
-        uploadedPhotoUrl: uploadedPhotoUrl ?? const Value.absent(),
-        updatedAt: Value(DateTime.now()),
-      ),
-    );
+    await (update(syncOutboxEntries)..where(
+          (t) =>
+              t.ownerServer.equals(owner.server) &
+              t.ownerUser.equals(owner.user) &
+              t.opUuid.equals(opUuid),
+        ))
+        .write(
+          SyncOutboxEntriesCompanion(
+            status: status ?? const Value.absent(),
+            attempts: attempts ?? const Value.absent(),
+            lastError: lastError ?? const Value.absent(),
+            serverName: serverName ?? const Value.absent(),
+            conflictJson: conflictJson ?? const Value.absent(),
+            nextAttemptAt: nextAttemptAt ?? const Value.absent(),
+            uploadedPhotoUrl: uploadedPhotoUrl ?? const Value.absent(),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
   }
 
-  Future<void> deleteOutboxEntry(String opUuid) async {
-    await (delete(syncOutboxEntries)..where((t) => t.opUuid.equals(opUuid))).go();
+  Future<void> deleteOutboxEntry(
+    String opUuid, {
+    required OwnerScope owner,
+  }) async {
+    await (delete(syncOutboxEntries)..where(
+          (t) =>
+              t.ownerServer.equals(owner.server) &
+              t.ownerUser.equals(owner.user) &
+              t.opUuid.equals(opUuid),
+        ))
+        .go();
   }
 
-  Future<int> outboxCount({List<String>? statuses}) async {
-    final query = select(syncOutboxEntries);
+  Future<int> outboxCount({
+    required OwnerScope owner,
+    List<String>? statuses,
+  }) async {
+    final query = select(syncOutboxEntries)
+      ..where(
+        (t) =>
+            t.ownerServer.equals(owner.server) & t.ownerUser.equals(owner.user),
+      );
     if (statuses != null && statuses.isNotEmpty) {
       query.where((t) => t.status.isIn(statuses));
     }
@@ -685,28 +1096,29 @@ class AppDatabase extends _$AppDatabase {
     return rows.length;
   }
 
+  Future<int> activeOutboxCount(OwnerScope owner) =>
+      outboxCount(owner: owner, statuses: activeOutboxStatuses);
+
   Outlet _outletFromRow(CachedOutlet row) => Outlet(
-        name: row.name,
-        customerName: row.customerName,
-        territory: row.territory,
-        mobileNo: row.mobileNo,
-        latitude: row.latitude,
-        longitude: row.longitude,
-        visitFrequency: row.visitFrequency,
-        salesPerson: row.salesPerson,
-        image: row.image,
-        defaultPriceList: row.defaultPriceList,
-        paymentTerms: row.paymentTerms,
-      );
+    name: row.name,
+    customerName: row.customerName,
+    territory: row.territory,
+    mobileNo: row.mobileNo,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    visitFrequency: row.visitFrequency,
+    salesPerson: row.salesPerson,
+    image: row.image,
+    defaultPriceList: row.defaultPriceList,
+    paymentTerms: row.paymentTerms,
+  );
 }
 
 Future<AppDatabase> openAppDatabase() async {
   final dir = await getApplicationDocumentsDirectory();
   final file = File(p.join(dir.path, 'sfa_mobile.sqlite'));
   return AppDatabase(
-    LazyDatabase(
-      () async => NativeDatabase.createInBackground(file),
-    ),
+    LazyDatabase(() async => NativeDatabase.createInBackground(file)),
   );
 }
 
@@ -719,3 +1131,5 @@ Map<String, dynamic> decodeJsonMap(dynamic value) =>
     value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
 
 const catalogFullRefreshPendingKey = 'catalog_full_refresh_pending';
+
+const activeOutboxStatuses = ['pending', 'failed', 'conflict', 'review'];

@@ -6,6 +6,7 @@ import 'package:sfa_mobile/core/network/api_client.dart';
 import 'package:sfa_mobile/core/network/api_exception.dart';
 import 'package:sfa_mobile/core/network/sfa_api.dart';
 import 'package:sfa_mobile/features/stock/stock_repository.dart';
+import 'support/test_owner.dart';
 
 class _FakeSfaApi extends SfaApi {
   _FakeSfaApi()
@@ -98,7 +99,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final repo = StockRepository(api, db);
+    final repo = StockRepository(api, db, testOwner);
     final syncedAt = DateTime(2026, 2, 1, 9, 30);
     api.searchResult = StockSearchResult(
       items: [_item('A1', name: 'Kopi Bubuk'), _item('B2', name: 'Teh Celup')],
@@ -137,7 +138,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final repo = StockRepository(api, db);
+    final repo = StockRepository(api, db, testOwner);
     final syncedAt = DateTime(2026, 2, 1, 10);
     await db.cacheCatalogItems(
       const [
@@ -149,15 +150,13 @@ void main() {
           barcodes: [ItemBarcodeInfo(barcode: '899A1', uom: 'Nos')],
         ),
       ],
-      syncedAt: syncedAt,
-    );
+      syncedAt: syncedAt, owner: testOwner, );
     await db.cacheWarehouses(
       const [
         WarehouseInfo(name: 'WH-A', warehouseName: 'Gudang A', company: 'PP'),
         WarehouseInfo(name: 'WH-B', warehouseName: 'Gudang B', company: 'PP'),
       ],
-      syncedAt: syncedAt,
-    );
+      syncedAt: syncedAt, owner: testOwner, );
     await db.cacheStockSnapshots(
       const [
         StockSnapshotRow(
@@ -169,8 +168,7 @@ void main() {
           projectedQty: 8,
         ),
       ],
-      syncedAt: syncedAt,
-    );
+      syncedAt: syncedAt, owner: testOwner, );
 
     api.searchError = const ApiException(
       message: 'offline',
@@ -203,7 +201,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final repo = StockRepository(api, db);
+    final repo = StockRepository(api, db, testOwner);
     final syncedAt = DateTime(2026, 2, 1, 11);
     api.searchResult = StockSearchResult(
       items: [
@@ -279,7 +277,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final repo = StockRepository(api, db);
+    final repo = StockRepository(api, db, testOwner);
     final syncedAt = DateTime(2026, 2, 1, 12);
     await db.cacheCatalogItems(
       const [
@@ -297,8 +295,7 @@ void main() {
           barcodes: [ItemBarcodeInfo(barcode: '899B2', uom: 'Nos')],
         ),
       ],
-      syncedAt: syncedAt,
-    );
+      syncedAt: syncedAt, owner: testOwner, );
     api.searchError = const ApiException(
       message: 'offline',
       kind: ApiErrorKind.network,

@@ -231,3 +231,31 @@ Flutter:
 Validasi: `flutter analyze` bersih; **68 test Flutter lulus** (termasuk pencarian/toggle
 online-offline, migrasi Drift, pull penuh katalog, dan penandaan review); **62 test integrasi
 server `sfa_mobile` lulus** (termasuk stok/order/sync dan canvass).
+
+## Tahap 1 (selesai) — keamanan data antrean & cache
+
+- **Kepemilikan data lokal**: setiap baris cache, KV, dan antrean sinkron kini memiliki
+  `owner_server` + `owner_user` (Drift schema v4, primary key gabungan per pemilik). Migrasi
+  `TableMigration` bersifat aditif dan tidak menghapus antrean; baris lama diklaim otomatis
+  oleh pemilik pertama yang login setelah upgrade.
+- **Kirim antrean hanya oleh pemilik**: `SyncRepository` membaca/menghitung/mengubah antrean
+  dengan filter pemilik aktif dan menambahkan metadata `owner_user` + `owner_server` pada
+  setiap operasi `sync.push`. Server `sfa_mobile` mewajibkan kedua metadata dan memvalidasi
+  `owner_user` terhadap `frappe.session.user` (`owner_server` menjaga isolasi cache per server di
+  perangkat); operasi tanpa metadata atau milik pengguna lain ditolak mendahului pemeriksaan
+  dokumen (pemeriksaan scope sales person/owner per dokumen tetap berlaku). Tidak ada
+  DocType/custom field baru pada tahap ini.
+- **Logout aman**: logout ditolak bila masih ada antrean aktif (`pending`/`failed`/`conflict`/
+  `review`) milik pemilik; dialog menawarkan **Sinkron sekarang**. Setelah antrean kosong,
+  logout menghapus cache pemilik lalu menghapus sesi. Sesi berakhir otomatis (401/refresh
+  gagal) hanya menghapus token: antrean dan cache tetap tersimpan untuk pemiliknya dan tidak
+  dapat dilihat/dikirim oleh user lain di perangkat yang sama.
+- **Konflik**: tombol **Gunakan Data Server** membuka konfirmasi yang menjelaskan bahwa
+  perubahan lokal pada antrean tersebut dibuang dan data server yang dipakai.
+- Test baru Flutter: owner isolation/clear/claim, guard logout (unit + widget), konfirmasi
+  konflik, migrasi v2/v3 → v4 tanpa kehilangan outbox. Test server: `sync.push` menolak
+  metadata pemilik kosong atau milik pengguna lain.
+
+Validasi Tahap 1: `flutter analyze` bersih; **75 test Flutter lulus**; **34 test server lulus**
+pada modul terdampak — `test_canvass` (7), `test_stock_order_sync` (16, termasuk
+`test_push_rejects_missing_or_foreign_owner`), dan `test_billing_supervision` (11).

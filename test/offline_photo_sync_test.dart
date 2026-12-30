@@ -8,6 +8,7 @@ import 'package:sfa_mobile/core/db/app_database.dart';
 import 'package:sfa_mobile/core/network/api_client.dart';
 import 'package:sfa_mobile/core/network/sfa_api.dart';
 import 'package:sfa_mobile/features/sync/sync_repository.dart';
+import 'support/test_owner.dart';
 
 class _FakeAdapter implements HttpClientAdapter {
   _FakeAdapter(this.handler);
@@ -92,7 +93,7 @@ void main() {
         dio: dio,
       ),
     );
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
 
     final enqueued = await syncRepo.enqueue(
       opType: 'visit_checkin',
@@ -135,12 +136,12 @@ void main() {
     expect(payload['photo'], '/private/files/offline-selfie.jpg');
     expect(op['type'], 'visit_checkin');
 
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.status, 'synced');
     expect(entries.single.serverName, 'SV-0001');
     expect(entries.single.uploadedPhotoUrl, '/private/files/offline-selfie.jpg');
 
-    final cachedVisits = await db.getCachedVisits();
+    final cachedVisits = await db.getCachedVisits(owner: testOwner);
     expect(cachedVisits.single.name, 'SV-0001');
     expect(cachedVisits.single.status, 'Checked In');
 
@@ -192,7 +193,7 @@ void main() {
         dio: dio,
       ),
     );
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
     await db.enqueueOutbox(
       opUuid: 'visit-op-2',
       opType: 'visit_checkout',
@@ -203,12 +204,10 @@ void main() {
         'photo': '/private/files/already.jpg',
       }),
       photoBytes: Uint8List.fromList([9]),
-      attachmentName: 'checkout.jpg',
-    );
+      attachmentName: 'checkout.jpg', owner: testOwner, );
     await db.updateOutboxEntry(
       'visit-op-2',
-      uploadedPhotoUrl: const Value<String>('/private/files/already.jpg'),
-    );
+      uploadedPhotoUrl: const Value<String>('/private/files/already.jpg'), owner: testOwner, );
     // Simulasikan sudah pernah upload sebelumnya.
     final report = await syncRepo.pushOutbox();
     expect(report.result?.succeeded, 1);

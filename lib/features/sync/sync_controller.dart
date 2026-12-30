@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config_providers.dart';
 import '../../core/db/app_database.dart';
+import '../../core/providers.dart';
 import '../../core/network/api_exception.dart';
 import '../auth/auth_controller.dart';
 import '../billing/billing_providers.dart';
@@ -47,41 +48,68 @@ class SyncState {
     String? lastError,
     bool clearError = false,
     SyncPushReport? lastReport,
-  }) =>
-      SyncState(
-        syncing: syncing ?? this.syncing,
-        lastPullAt: lastPullAt ?? this.lastPullAt,
-        lastPushAt: lastPushAt ?? this.lastPushAt,
-        pendingCount: pendingCount ?? this.pendingCount,
-        failedCount: failedCount ?? this.failedCount,
-        conflictCount: conflictCount ?? this.conflictCount,
-        reviewCount: reviewCount ?? this.reviewCount,
-        lastError: clearError ? null : (lastError ?? this.lastError),
-        lastReport: lastReport ?? this.lastReport,
-      );
+  }) => SyncState(
+    syncing: syncing ?? this.syncing,
+    lastPullAt: lastPullAt ?? this.lastPullAt,
+    lastPushAt: lastPushAt ?? this.lastPushAt,
+    pendingCount: pendingCount ?? this.pendingCount,
+    failedCount: failedCount ?? this.failedCount,
+    conflictCount: conflictCount ?? this.conflictCount,
+    reviewCount: reviewCount ?? this.reviewCount,
+    lastError: clearError ? null : (lastError ?? this.lastError),
+    lastReport: lastReport ?? this.lastReport,
+  );
 }
 
-final syncOutboxProvider = FutureProvider.autoDispose<List<SyncOutboxEntry>>(
-  (ref) => ref.watch(appDatabaseProvider).getOutboxEntries(),
-);
+final syncOutboxProvider = FutureProvider.autoDispose<List<SyncOutboxEntry>>((
+  ref,
+) async {
+  final owner = ref.watch(currentOwnerProvider);
+  if (owner == null) return const <SyncOutboxEntry>[];
+  return ref.watch(appDatabaseProvider).getOutboxEntries(owner: owner);
+});
 
-final syncControllerProvider =
-    NotifierProvider<SyncController, SyncState>(SyncController.new);
+final syncControllerProvider = NotifierProvider<SyncController, SyncState>(
+  SyncController.new,
+);
 
 class SyncController extends Notifier<SyncState> {
   @override
-  SyncState build() => const SyncState();
+  SyncState build() {
+    ref.listen(currentOwnerProvider, (previous, next) {
+      if (previous == next) return;
+      state = const SyncState();
+      if (next != null) {
+        Future<void>.microtask(refreshCounts);
+      }
+    });
+    return const SyncState();
+  }
 
   Future<void> refreshCounts() async {
+    final owner = ref.read(currentOwnerProvider);
+    if (owner == null) {
+      state = state.copyWith(
+        pendingCount: 0,
+        failedCount: 0,
+        conflictCount: 0,
+        reviewCount: 0,
+      );
+      return;
+    }
     final db = ref.read(appDatabaseProvider);
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: owner);
     state = state.copyWith(
       pendingCount: entries.where((e) => e.status == 'pending').length,
       failedCount: entries.where((e) => e.status == 'failed').length,
       conflictCount: entries.where((e) => e.status == 'conflict').length,
       reviewCount: entries.where((e) => e.status == 'review').length,
-      lastPullAt: DateTime.tryParse(await db.getKv('sync_last_pull_at') ?? ''),
-      lastPushAt: DateTime.tryParse(await db.getKv('sync_last_push_at') ?? ''),
+      lastPullAt: DateTime.tryParse(
+        await db.getKv('sync_last_pull_at', owner: owner) ?? '',
+      ),
+      lastPushAt: DateTime.tryParse(
+        await db.getKv('sync_last_push_at', owner: owner) ?? '',
+      ),
     );
   }
 
@@ -114,6 +142,8 @@ class SyncController extends Notifier<SyncState> {
   Future<SyncPushReport?> syncNow({bool pull = true}) async {
     if (state.syncing) return null;
     if (!ref.read(authControllerProvider).isLoggedIn) return null;
+    final owner = ref.read(currentOwnerProvider);
+    if (owner == null) return null;
     state = state.copyWith(syncing: true, clearError: true);
     SyncPushReport? report;
     String? error;
@@ -122,7 +152,11 @@ class SyncController extends Notifier<SyncState> {
       final db = ref.read(appDatabaseProvider);
       if (pull) {
         await repo.pullMasters();
-        await db.setKv('sync_last_pull_at', DateTime.now().toIso8601String());
+        await db.setKv(
+          'sync_last_pull_at',
+          DateTime.now().toIso8601String(),
+          owner: owner,
+        );
       }
       final config = ref.read(sfaConfigProvider);
       String? deviceId;
@@ -139,13 +173,19 @@ class SyncController extends Notifier<SyncState> {
       error = e is ApiException ? e.message : e.toString();
     }
     final db = ref.read(appDatabaseProvider);
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: owner);
     state = SyncState(
       syncing: false,
       lastPullAt:
-          DateTime.tryParse(await db.getKv('sync_last_pull_at') ?? '') ?? state.lastPullAt,
+          DateTime.tryParse(
+            await db.getKv('sync_last_pull_at', owner: owner) ?? '',
+          ) ??
+          state.lastPullAt,
       lastPushAt:
-          DateTime.tryParse(await db.getKv('sync_last_push_at') ?? '') ?? state.lastPushAt,
+          DateTime.tryParse(
+            await db.getKv('sync_last_push_at', owner: owner) ?? '',
+          ) ??
+          state.lastPushAt,
       pendingCount: entries.where((e) => e.status == 'pending').length,
       failedCount: entries.where((e) => e.status == 'failed').length,
       conflictCount: entries.where((e) => e.status == 'conflict').length,

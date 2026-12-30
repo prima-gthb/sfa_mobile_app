@@ -9,6 +9,30 @@ class $CachedOutletsTable extends CachedOutlets
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $CachedOutletsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
   late final GeneratedColumn<String> name = GeneratedColumn<String>(
@@ -139,6 +163,8 @@ class $CachedOutletsTable extends CachedOutlets
   );
   @override
   List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
     name,
     customerName,
     territory,
@@ -164,6 +190,21 @@ class $CachedOutletsTable extends CachedOutlets
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
     if (data.containsKey('name')) {
       context.handle(
         _nameMeta,
@@ -261,11 +302,19 @@ class $CachedOutletsTable extends CachedOutlets
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {name};
+  Set<GeneratedColumn> get $primaryKey => {ownerServer, ownerUser, name};
   @override
   CachedOutlet map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return CachedOutlet(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -324,6 +373,8 @@ class $CachedOutletsTable extends CachedOutlets
 }
 
 class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
+  final String ownerServer;
+  final String ownerUser;
   final String name;
   final String customerName;
   final String? territory;
@@ -337,6 +388,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
   final String? paymentTerms;
   final DateTime syncedAt;
   const CachedOutlet({
+    required this.ownerServer,
+    required this.ownerUser,
     required this.name,
     required this.customerName,
     this.territory,
@@ -353,6 +406,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
     map['name'] = Variable<String>(name);
     map['customer_name'] = Variable<String>(customerName);
     if (!nullToAbsent || territory != null) {
@@ -388,6 +443,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
 
   CachedOutletsCompanion toCompanion(bool nullToAbsent) {
     return CachedOutletsCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
       name: Value(name),
       customerName: Value(customerName),
       territory: territory == null && nullToAbsent
@@ -427,6 +484,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CachedOutlet(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
       name: serializer.fromJson<String>(json['name']),
       customerName: serializer.fromJson<String>(json['customerName']),
       territory: serializer.fromJson<String?>(json['territory']),
@@ -445,6 +504,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
       'name': serializer.toJson<String>(name),
       'customerName': serializer.toJson<String>(customerName),
       'territory': serializer.toJson<String?>(territory),
@@ -461,6 +522,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
   }
 
   CachedOutlet copyWith({
+    String? ownerServer,
+    String? ownerUser,
     String? name,
     String? customerName,
     Value<String?> territory = const Value.absent(),
@@ -474,6 +537,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
     Value<String?> paymentTerms = const Value.absent(),
     DateTime? syncedAt,
   }) => CachedOutlet(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
     name: name ?? this.name,
     customerName: customerName ?? this.customerName,
     territory: territory.present ? territory.value : this.territory,
@@ -493,6 +558,10 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
   );
   CachedOutlet copyWithCompanion(CachedOutletsCompanion data) {
     return CachedOutlet(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
       name: data.name.present ? data.name.value : this.name,
       customerName: data.customerName.present
           ? data.customerName.value
@@ -521,6 +590,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
   @override
   String toString() {
     return (StringBuffer('CachedOutlet(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('name: $name, ')
           ..write('customerName: $customerName, ')
           ..write('territory: $territory, ')
@@ -539,6 +610,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
 
   @override
   int get hashCode => Object.hash(
+    ownerServer,
+    ownerUser,
     name,
     customerName,
     territory,
@@ -556,6 +629,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CachedOutlet &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
           other.name == this.name &&
           other.customerName == this.customerName &&
           other.territory == this.territory &&
@@ -571,6 +646,8 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
 }
 
 class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
   final Value<String> name;
   final Value<String> customerName;
   final Value<String?> territory;
@@ -585,6 +662,8 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
   final Value<DateTime> syncedAt;
   final Value<int> rowid;
   const CachedOutletsCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     this.name = const Value.absent(),
     this.customerName = const Value.absent(),
     this.territory = const Value.absent(),
@@ -600,6 +679,8 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
     this.rowid = const Value.absent(),
   });
   CachedOutletsCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     required String name,
     required String customerName,
     this.territory = const Value.absent(),
@@ -617,6 +698,8 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
        customerName = Value(customerName),
        syncedAt = Value(syncedAt);
   static Insertable<CachedOutlet> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
     Expression<String>? name,
     Expression<String>? customerName,
     Expression<String>? territory,
@@ -632,6 +715,8 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
       if (name != null) 'name': name,
       if (customerName != null) 'customer_name': customerName,
       if (territory != null) 'territory': territory,
@@ -649,6 +734,8 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
   }
 
   CachedOutletsCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
     Value<String>? name,
     Value<String>? customerName,
     Value<String?>? territory,
@@ -664,6 +751,8 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
     Value<int>? rowid,
   }) {
     return CachedOutletsCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
       name: name ?? this.name,
       customerName: customerName ?? this.customerName,
       territory: territory ?? this.territory,
@@ -683,6 +772,12 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
     }
@@ -728,6 +823,8 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
   @override
   String toString() {
     return (StringBuffer('CachedOutletsCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('name: $name, ')
           ..write('customerName: $customerName, ')
           ..write('territory: $territory, ')
@@ -752,6 +849,30 @@ class $CachedVisitsTable extends CachedVisits
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $CachedVisitsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
   late final GeneratedColumn<String> name = GeneratedColumn<String>(
@@ -836,6 +957,8 @@ class $CachedVisitsTable extends CachedVisits
   );
   @override
   List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
     name,
     uuid,
     customer,
@@ -857,6 +980,21 @@ class $CachedVisitsTable extends CachedVisits
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
     if (data.containsKey('name')) {
       context.handle(
         _nameMeta,
@@ -924,11 +1062,19 @@ class $CachedVisitsTable extends CachedVisits
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {name};
+  Set<GeneratedColumn> get $primaryKey => {ownerServer, ownerUser, name};
   @override
   CachedVisit map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return CachedVisit(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -971,6 +1117,8 @@ class $CachedVisitsTable extends CachedVisits
 }
 
 class CachedVisit extends DataClass implements Insertable<CachedVisit> {
+  final String ownerServer;
+  final String ownerUser;
   final String name;
   final String? uuid;
   final String? customer;
@@ -980,6 +1128,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
   final String payloadJson;
   final DateTime syncedAt;
   const CachedVisit({
+    required this.ownerServer,
+    required this.ownerUser,
     required this.name,
     this.uuid,
     this.customer,
@@ -992,6 +1142,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
     map['name'] = Variable<String>(name);
     if (!nullToAbsent || uuid != null) {
       map['uuid'] = Variable<String>(uuid);
@@ -1015,6 +1167,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
 
   CachedVisitsCompanion toCompanion(bool nullToAbsent) {
     return CachedVisitsCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
       name: Value(name),
       uuid: uuid == null && nullToAbsent ? const Value.absent() : Value(uuid),
       customer: customer == null && nullToAbsent
@@ -1040,6 +1194,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CachedVisit(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
       name: serializer.fromJson<String>(json['name']),
       uuid: serializer.fromJson<String?>(json['uuid']),
       customer: serializer.fromJson<String?>(json['customer']),
@@ -1054,6 +1210,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
       'name': serializer.toJson<String>(name),
       'uuid': serializer.toJson<String?>(uuid),
       'customer': serializer.toJson<String?>(customer),
@@ -1066,6 +1224,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
   }
 
   CachedVisit copyWith({
+    String? ownerServer,
+    String? ownerUser,
     String? name,
     Value<String?> uuid = const Value.absent(),
     Value<String?> customer = const Value.absent(),
@@ -1075,6 +1235,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
     String? payloadJson,
     DateTime? syncedAt,
   }) => CachedVisit(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
     name: name ?? this.name,
     uuid: uuid.present ? uuid.value : this.uuid,
     customer: customer.present ? customer.value : this.customer,
@@ -1086,6 +1248,10 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
   );
   CachedVisit copyWithCompanion(CachedVisitsCompanion data) {
     return CachedVisit(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
       name: data.name.present ? data.name.value : this.name,
       uuid: data.uuid.present ? data.uuid.value : this.uuid,
       customer: data.customer.present ? data.customer.value : this.customer,
@@ -1106,6 +1272,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
   @override
   String toString() {
     return (StringBuffer('CachedVisit(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('name: $name, ')
           ..write('uuid: $uuid, ')
           ..write('customer: $customer, ')
@@ -1120,6 +1288,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
 
   @override
   int get hashCode => Object.hash(
+    ownerServer,
+    ownerUser,
     name,
     uuid,
     customer,
@@ -1133,6 +1303,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CachedVisit &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
           other.name == this.name &&
           other.uuid == this.uuid &&
           other.customer == this.customer &&
@@ -1144,6 +1316,8 @@ class CachedVisit extends DataClass implements Insertable<CachedVisit> {
 }
 
 class CachedVisitsCompanion extends UpdateCompanion<CachedVisit> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
   final Value<String> name;
   final Value<String?> uuid;
   final Value<String?> customer;
@@ -1154,6 +1328,8 @@ class CachedVisitsCompanion extends UpdateCompanion<CachedVisit> {
   final Value<DateTime> syncedAt;
   final Value<int> rowid;
   const CachedVisitsCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     this.name = const Value.absent(),
     this.uuid = const Value.absent(),
     this.customer = const Value.absent(),
@@ -1165,6 +1341,8 @@ class CachedVisitsCompanion extends UpdateCompanion<CachedVisit> {
     this.rowid = const Value.absent(),
   });
   CachedVisitsCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     required String name,
     this.uuid = const Value.absent(),
     this.customer = const Value.absent(),
@@ -1178,6 +1356,8 @@ class CachedVisitsCompanion extends UpdateCompanion<CachedVisit> {
        payloadJson = Value(payloadJson),
        syncedAt = Value(syncedAt);
   static Insertable<CachedVisit> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
     Expression<String>? name,
     Expression<String>? uuid,
     Expression<String>? customer,
@@ -1189,6 +1369,8 @@ class CachedVisitsCompanion extends UpdateCompanion<CachedVisit> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
       if (name != null) 'name': name,
       if (uuid != null) 'uuid': uuid,
       if (customer != null) 'customer': customer,
@@ -1202,6 +1384,8 @@ class CachedVisitsCompanion extends UpdateCompanion<CachedVisit> {
   }
 
   CachedVisitsCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
     Value<String>? name,
     Value<String?>? uuid,
     Value<String?>? customer,
@@ -1213,6 +1397,8 @@ class CachedVisitsCompanion extends UpdateCompanion<CachedVisit> {
     Value<int>? rowid,
   }) {
     return CachedVisitsCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
       name: name ?? this.name,
       uuid: uuid ?? this.uuid,
       customer: customer ?? this.customer,
@@ -1228,6 +1414,12 @@ class CachedVisitsCompanion extends UpdateCompanion<CachedVisit> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
     }
@@ -1261,6 +1453,8 @@ class CachedVisitsCompanion extends UpdateCompanion<CachedVisit> {
   @override
   String toString() {
     return (StringBuffer('CachedVisitsCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('name: $name, ')
           ..write('uuid: $uuid, ')
           ..write('customer: $customer, ')
@@ -1281,6 +1475,30 @@ class $KvEntriesTable extends KvEntries
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $KvEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _keyMeta = const VerificationMeta('key');
   @override
   late final GeneratedColumn<String> key = GeneratedColumn<String>(
@@ -1311,7 +1529,13 @@ class $KvEntriesTable extends KvEntries
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [key, value, updatedAt];
+  List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
+    key,
+    value,
+    updatedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1324,6 +1548,21 @@ class $KvEntriesTable extends KvEntries
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
     if (data.containsKey('key')) {
       context.handle(
         _keyMeta,
@@ -1352,11 +1591,19 @@ class $KvEntriesTable extends KvEntries
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {key};
+  Set<GeneratedColumn> get $primaryKey => {ownerServer, ownerUser, key};
   @override
   KvEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return KvEntry(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
       key: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}key'],
@@ -1379,10 +1626,14 @@ class $KvEntriesTable extends KvEntries
 }
 
 class KvEntry extends DataClass implements Insertable<KvEntry> {
+  final String ownerServer;
+  final String ownerUser;
   final String key;
   final String value;
   final DateTime updatedAt;
   const KvEntry({
+    required this.ownerServer,
+    required this.ownerUser,
     required this.key,
     required this.value,
     required this.updatedAt,
@@ -1390,6 +1641,8 @@ class KvEntry extends DataClass implements Insertable<KvEntry> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
     map['key'] = Variable<String>(key);
     map['value'] = Variable<String>(value);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -1398,6 +1651,8 @@ class KvEntry extends DataClass implements Insertable<KvEntry> {
 
   KvEntriesCompanion toCompanion(bool nullToAbsent) {
     return KvEntriesCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
       key: Value(key),
       value: Value(value),
       updatedAt: Value(updatedAt),
@@ -1410,6 +1665,8 @@ class KvEntry extends DataClass implements Insertable<KvEntry> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return KvEntry(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
       key: serializer.fromJson<String>(json['key']),
       value: serializer.fromJson<String>(json['value']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -1419,20 +1676,33 @@ class KvEntry extends DataClass implements Insertable<KvEntry> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
       'key': serializer.toJson<String>(key),
       'value': serializer.toJson<String>(value),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
 
-  KvEntry copyWith({String? key, String? value, DateTime? updatedAt}) =>
-      KvEntry(
-        key: key ?? this.key,
-        value: value ?? this.value,
-        updatedAt: updatedAt ?? this.updatedAt,
-      );
+  KvEntry copyWith({
+    String? ownerServer,
+    String? ownerUser,
+    String? key,
+    String? value,
+    DateTime? updatedAt,
+  }) => KvEntry(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
+    key: key ?? this.key,
+    value: value ?? this.value,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
   KvEntry copyWithCompanion(KvEntriesCompanion data) {
     return KvEntry(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
       key: data.key.present ? data.key.value : this.key,
       value: data.value.present ? data.value.value : this.value,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -1442,6 +1712,8 @@ class KvEntry extends DataClass implements Insertable<KvEntry> {
   @override
   String toString() {
     return (StringBuffer('KvEntry(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('key: $key, ')
           ..write('value: $value, ')
           ..write('updatedAt: $updatedAt')
@@ -1450,28 +1722,37 @@ class KvEntry extends DataClass implements Insertable<KvEntry> {
   }
 
   @override
-  int get hashCode => Object.hash(key, value, updatedAt);
+  int get hashCode =>
+      Object.hash(ownerServer, ownerUser, key, value, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is KvEntry &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
           other.key == this.key &&
           other.value == this.value &&
           other.updatedAt == this.updatedAt);
 }
 
 class KvEntriesCompanion extends UpdateCompanion<KvEntry> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
   final Value<String> key;
   final Value<String> value;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const KvEntriesCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     this.key = const Value.absent(),
     this.value = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   KvEntriesCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     required String key,
     required String value,
     required DateTime updatedAt,
@@ -1480,12 +1761,16 @@ class KvEntriesCompanion extends UpdateCompanion<KvEntry> {
        value = Value(value),
        updatedAt = Value(updatedAt);
   static Insertable<KvEntry> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
     Expression<String>? key,
     Expression<String>? value,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
       if (key != null) 'key': key,
       if (value != null) 'value': value,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -1494,12 +1779,16 @@ class KvEntriesCompanion extends UpdateCompanion<KvEntry> {
   }
 
   KvEntriesCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
     Value<String>? key,
     Value<String>? value,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
     return KvEntriesCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
       key: key ?? this.key,
       value: value ?? this.value,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -1510,6 +1799,12 @@ class KvEntriesCompanion extends UpdateCompanion<KvEntry> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
     if (key.present) {
       map['key'] = Variable<String>(key.value);
     }
@@ -1528,6 +1823,8 @@ class KvEntriesCompanion extends UpdateCompanion<KvEntry> {
   @override
   String toString() {
     return (StringBuffer('KvEntriesCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('key: $key, ')
           ..write('value: $value, ')
           ..write('updatedAt: $updatedAt, ')
@@ -1543,6 +1840,30 @@ class $CachedCatalogItemsTable extends CachedCatalogItems
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $CachedCatalogItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _itemCodeMeta = const VerificationMeta(
     'itemCode',
   );
@@ -1699,6 +2020,8 @@ class $CachedCatalogItemsTable extends CachedCatalogItems
   );
   @override
   List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
     itemCode,
     itemName,
     itemGroup,
@@ -1725,6 +2048,21 @@ class $CachedCatalogItemsTable extends CachedCatalogItems
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
     if (data.containsKey('item_code')) {
       context.handle(
         _itemCodeMeta,
@@ -1835,11 +2173,19 @@ class $CachedCatalogItemsTable extends CachedCatalogItems
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {itemCode};
+  Set<GeneratedColumn> get $primaryKey => {ownerServer, ownerUser, itemCode};
   @override
   CachedCatalogItem map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return CachedCatalogItem(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
       itemCode: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}item_code'],
@@ -1903,6 +2249,8 @@ class $CachedCatalogItemsTable extends CachedCatalogItems
 
 class CachedCatalogItem extends DataClass
     implements Insertable<CachedCatalogItem> {
+  final String ownerServer;
+  final String ownerUser;
   final String itemCode;
   final String itemName;
   final String? itemGroup;
@@ -1917,6 +2265,8 @@ class CachedCatalogItem extends DataClass
   final String uomsJson;
   final DateTime syncedAt;
   const CachedCatalogItem({
+    required this.ownerServer,
+    required this.ownerUser,
     required this.itemCode,
     required this.itemName,
     this.itemGroup,
@@ -1934,6 +2284,8 @@ class CachedCatalogItem extends DataClass
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
     map['item_code'] = Variable<String>(itemCode);
     map['item_name'] = Variable<String>(itemName);
     if (!nullToAbsent || itemGroup != null) {
@@ -1960,6 +2312,8 @@ class CachedCatalogItem extends DataClass
 
   CachedCatalogItemsCompanion toCompanion(bool nullToAbsent) {
     return CachedCatalogItemsCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
       itemCode: Value(itemCode),
       itemName: Value(itemName),
       itemGroup: itemGroup == null && nullToAbsent
@@ -1990,6 +2344,8 @@ class CachedCatalogItem extends DataClass
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CachedCatalogItem(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
       itemCode: serializer.fromJson<String>(json['itemCode']),
       itemName: serializer.fromJson<String>(json['itemName']),
       itemGroup: serializer.fromJson<String?>(json['itemGroup']),
@@ -2009,6 +2365,8 @@ class CachedCatalogItem extends DataClass
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
       'itemCode': serializer.toJson<String>(itemCode),
       'itemName': serializer.toJson<String>(itemName),
       'itemGroup': serializer.toJson<String?>(itemGroup),
@@ -2026,6 +2384,8 @@ class CachedCatalogItem extends DataClass
   }
 
   CachedCatalogItem copyWith({
+    String? ownerServer,
+    String? ownerUser,
     String? itemCode,
     String? itemName,
     Value<String?> itemGroup = const Value.absent(),
@@ -2040,6 +2400,8 @@ class CachedCatalogItem extends DataClass
     String? uomsJson,
     DateTime? syncedAt,
   }) => CachedCatalogItem(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
     itemCode: itemCode ?? this.itemCode,
     itemName: itemName ?? this.itemName,
     itemGroup: itemGroup.present ? itemGroup.value : this.itemGroup,
@@ -2056,6 +2418,10 @@ class CachedCatalogItem extends DataClass
   );
   CachedCatalogItem copyWithCompanion(CachedCatalogItemsCompanion data) {
     return CachedCatalogItem(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
       itemCode: data.itemCode.present ? data.itemCode.value : this.itemCode,
       itemName: data.itemName.present ? data.itemName.value : this.itemName,
       itemGroup: data.itemGroup.present ? data.itemGroup.value : this.itemGroup,
@@ -2083,6 +2449,8 @@ class CachedCatalogItem extends DataClass
   @override
   String toString() {
     return (StringBuffer('CachedCatalogItem(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('itemCode: $itemCode, ')
           ..write('itemName: $itemName, ')
           ..write('itemGroup: $itemGroup, ')
@@ -2102,6 +2470,8 @@ class CachedCatalogItem extends DataClass
 
   @override
   int get hashCode => Object.hash(
+    ownerServer,
+    ownerUser,
     itemCode,
     itemName,
     itemGroup,
@@ -2120,6 +2490,8 @@ class CachedCatalogItem extends DataClass
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CachedCatalogItem &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
           other.itemCode == this.itemCode &&
           other.itemName == this.itemName &&
           other.itemGroup == this.itemGroup &&
@@ -2136,6 +2508,8 @@ class CachedCatalogItem extends DataClass
 }
 
 class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
   final Value<String> itemCode;
   final Value<String> itemName;
   final Value<String?> itemGroup;
@@ -2151,6 +2525,8 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
   final Value<DateTime> syncedAt;
   final Value<int> rowid;
   const CachedCatalogItemsCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     this.itemCode = const Value.absent(),
     this.itemName = const Value.absent(),
     this.itemGroup = const Value.absent(),
@@ -2167,6 +2543,8 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
     this.rowid = const Value.absent(),
   });
   CachedCatalogItemsCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     required String itemCode,
     required String itemName,
     this.itemGroup = const Value.absent(),
@@ -2190,6 +2568,8 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
        uomsJson = Value(uomsJson),
        syncedAt = Value(syncedAt);
   static Insertable<CachedCatalogItem> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
     Expression<String>? itemCode,
     Expression<String>? itemName,
     Expression<String>? itemGroup,
@@ -2206,6 +2586,8 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
       if (itemCode != null) 'item_code': itemCode,
       if (itemName != null) 'item_name': itemName,
       if (itemGroup != null) 'item_group': itemGroup,
@@ -2224,6 +2606,8 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
   }
 
   CachedCatalogItemsCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
     Value<String>? itemCode,
     Value<String>? itemName,
     Value<String?>? itemGroup,
@@ -2240,6 +2624,8 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
     Value<int>? rowid,
   }) {
     return CachedCatalogItemsCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
       itemCode: itemCode ?? this.itemCode,
       itemName: itemName ?? this.itemName,
       itemGroup: itemGroup ?? this.itemGroup,
@@ -2260,6 +2646,12 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
     if (itemCode.present) {
       map['item_code'] = Variable<String>(itemCode.value);
     }
@@ -2308,6 +2700,8 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
   @override
   String toString() {
     return (StringBuffer('CachedCatalogItemsCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('itemCode: $itemCode, ')
           ..write('itemName: $itemName, ')
           ..write('itemGroup: $itemGroup, ')
@@ -2333,6 +2727,30 @@ class $CachedStockSnapshotsTable extends CachedStockSnapshots
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $CachedStockSnapshotsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _itemCodeMeta = const VerificationMeta(
     'itemCode',
   );
@@ -2412,6 +2830,8 @@ class $CachedStockSnapshotsTable extends CachedStockSnapshots
   );
   @override
   List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
     itemCode,
     warehouse,
     actualQty,
@@ -2432,6 +2852,21 @@ class $CachedStockSnapshotsTable extends CachedStockSnapshots
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
     if (data.containsKey('item_code')) {
       context.handle(
         _itemCodeMeta,
@@ -2501,11 +2936,24 @@ class $CachedStockSnapshotsTable extends CachedStockSnapshots
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {itemCode, warehouse};
+  Set<GeneratedColumn> get $primaryKey => {
+    ownerServer,
+    ownerUser,
+    itemCode,
+    warehouse,
+  };
   @override
   CachedStockSnapshot map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return CachedStockSnapshot(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
       itemCode: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}item_code'],
@@ -2545,6 +2993,8 @@ class $CachedStockSnapshotsTable extends CachedStockSnapshots
 
 class CachedStockSnapshot extends DataClass
     implements Insertable<CachedStockSnapshot> {
+  final String ownerServer;
+  final String ownerUser;
   final String itemCode;
   final String warehouse;
   final double actualQty;
@@ -2553,6 +3003,8 @@ class CachedStockSnapshot extends DataClass
   final double projectedQty;
   final DateTime syncedAt;
   const CachedStockSnapshot({
+    required this.ownerServer,
+    required this.ownerUser,
     required this.itemCode,
     required this.warehouse,
     required this.actualQty,
@@ -2564,6 +3016,8 @@ class CachedStockSnapshot extends DataClass
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
     map['item_code'] = Variable<String>(itemCode);
     map['warehouse'] = Variable<String>(warehouse);
     map['actual_qty'] = Variable<double>(actualQty);
@@ -2576,6 +3030,8 @@ class CachedStockSnapshot extends DataClass
 
   CachedStockSnapshotsCompanion toCompanion(bool nullToAbsent) {
     return CachedStockSnapshotsCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
       itemCode: Value(itemCode),
       warehouse: Value(warehouse),
       actualQty: Value(actualQty),
@@ -2592,6 +3048,8 @@ class CachedStockSnapshot extends DataClass
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CachedStockSnapshot(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
       itemCode: serializer.fromJson<String>(json['itemCode']),
       warehouse: serializer.fromJson<String>(json['warehouse']),
       actualQty: serializer.fromJson<double>(json['actualQty']),
@@ -2605,6 +3063,8 @@ class CachedStockSnapshot extends DataClass
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
       'itemCode': serializer.toJson<String>(itemCode),
       'warehouse': serializer.toJson<String>(warehouse),
       'actualQty': serializer.toJson<double>(actualQty),
@@ -2616,6 +3076,8 @@ class CachedStockSnapshot extends DataClass
   }
 
   CachedStockSnapshot copyWith({
+    String? ownerServer,
+    String? ownerUser,
     String? itemCode,
     String? warehouse,
     double? actualQty,
@@ -2624,6 +3086,8 @@ class CachedStockSnapshot extends DataClass
     double? projectedQty,
     DateTime? syncedAt,
   }) => CachedStockSnapshot(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
     itemCode: itemCode ?? this.itemCode,
     warehouse: warehouse ?? this.warehouse,
     actualQty: actualQty ?? this.actualQty,
@@ -2634,6 +3098,10 @@ class CachedStockSnapshot extends DataClass
   );
   CachedStockSnapshot copyWithCompanion(CachedStockSnapshotsCompanion data) {
     return CachedStockSnapshot(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
       itemCode: data.itemCode.present ? data.itemCode.value : this.itemCode,
       warehouse: data.warehouse.present ? data.warehouse.value : this.warehouse,
       actualQty: data.actualQty.present ? data.actualQty.value : this.actualQty,
@@ -2653,6 +3121,8 @@ class CachedStockSnapshot extends DataClass
   @override
   String toString() {
     return (StringBuffer('CachedStockSnapshot(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('itemCode: $itemCode, ')
           ..write('warehouse: $warehouse, ')
           ..write('actualQty: $actualQty, ')
@@ -2666,6 +3136,8 @@ class CachedStockSnapshot extends DataClass
 
   @override
   int get hashCode => Object.hash(
+    ownerServer,
+    ownerUser,
     itemCode,
     warehouse,
     actualQty,
@@ -2678,6 +3150,8 @@ class CachedStockSnapshot extends DataClass
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CachedStockSnapshot &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
           other.itemCode == this.itemCode &&
           other.warehouse == this.warehouse &&
           other.actualQty == this.actualQty &&
@@ -2689,6 +3163,8 @@ class CachedStockSnapshot extends DataClass
 
 class CachedStockSnapshotsCompanion
     extends UpdateCompanion<CachedStockSnapshot> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
   final Value<String> itemCode;
   final Value<String> warehouse;
   final Value<double> actualQty;
@@ -2698,6 +3174,8 @@ class CachedStockSnapshotsCompanion
   final Value<DateTime> syncedAt;
   final Value<int> rowid;
   const CachedStockSnapshotsCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     this.itemCode = const Value.absent(),
     this.warehouse = const Value.absent(),
     this.actualQty = const Value.absent(),
@@ -2708,6 +3186,8 @@ class CachedStockSnapshotsCompanion
     this.rowid = const Value.absent(),
   });
   CachedStockSnapshotsCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     required String itemCode,
     required String warehouse,
     required double actualQty,
@@ -2724,6 +3204,8 @@ class CachedStockSnapshotsCompanion
        projectedQty = Value(projectedQty),
        syncedAt = Value(syncedAt);
   static Insertable<CachedStockSnapshot> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
     Expression<String>? itemCode,
     Expression<String>? warehouse,
     Expression<double>? actualQty,
@@ -2734,6 +3216,8 @@ class CachedStockSnapshotsCompanion
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
       if (itemCode != null) 'item_code': itemCode,
       if (warehouse != null) 'warehouse': warehouse,
       if (actualQty != null) 'actual_qty': actualQty,
@@ -2746,6 +3230,8 @@ class CachedStockSnapshotsCompanion
   }
 
   CachedStockSnapshotsCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
     Value<String>? itemCode,
     Value<String>? warehouse,
     Value<double>? actualQty,
@@ -2756,6 +3242,8 @@ class CachedStockSnapshotsCompanion
     Value<int>? rowid,
   }) {
     return CachedStockSnapshotsCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
       itemCode: itemCode ?? this.itemCode,
       warehouse: warehouse ?? this.warehouse,
       actualQty: actualQty ?? this.actualQty,
@@ -2770,6 +3258,12 @@ class CachedStockSnapshotsCompanion
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
     if (itemCode.present) {
       map['item_code'] = Variable<String>(itemCode.value);
     }
@@ -2800,6 +3294,8 @@ class CachedStockSnapshotsCompanion
   @override
   String toString() {
     return (StringBuffer('CachedStockSnapshotsCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('itemCode: $itemCode, ')
           ..write('warehouse: $warehouse, ')
           ..write('actualQty: $actualQty, ')
@@ -2819,6 +3315,30 @@ class $CachedWarehousesTable extends CachedWarehouses
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $CachedWarehousesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
   late final GeneratedColumn<String> name = GeneratedColumn<String>(
@@ -2877,6 +3397,8 @@ class $CachedWarehousesTable extends CachedWarehouses
   );
   @override
   List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
     name,
     warehouseName,
     company,
@@ -2895,6 +3417,21 @@ class $CachedWarehousesTable extends CachedWarehouses
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
     if (data.containsKey('name')) {
       context.handle(
         _nameMeta,
@@ -2940,11 +3477,19 @@ class $CachedWarehousesTable extends CachedWarehouses
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {name};
+  Set<GeneratedColumn> get $primaryKey => {ownerServer, ownerUser, name};
   @override
   CachedWarehouse map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return CachedWarehouse(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -2975,12 +3520,16 @@ class $CachedWarehousesTable extends CachedWarehouses
 }
 
 class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
+  final String ownerServer;
+  final String ownerUser;
   final String name;
   final String warehouseName;
   final String? company;
   final bool isVehicle;
   final DateTime syncedAt;
   const CachedWarehouse({
+    required this.ownerServer,
+    required this.ownerUser,
     required this.name,
     required this.warehouseName,
     this.company,
@@ -2990,6 +3539,8 @@ class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
     map['name'] = Variable<String>(name);
     map['warehouse_name'] = Variable<String>(warehouseName);
     if (!nullToAbsent || company != null) {
@@ -3002,6 +3553,8 @@ class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
 
   CachedWarehousesCompanion toCompanion(bool nullToAbsent) {
     return CachedWarehousesCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
       name: Value(name),
       warehouseName: Value(warehouseName),
       company: company == null && nullToAbsent
@@ -3018,6 +3571,8 @@ class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CachedWarehouse(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
       name: serializer.fromJson<String>(json['name']),
       warehouseName: serializer.fromJson<String>(json['warehouseName']),
       company: serializer.fromJson<String?>(json['company']),
@@ -3029,6 +3584,8 @@ class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
       'name': serializer.toJson<String>(name),
       'warehouseName': serializer.toJson<String>(warehouseName),
       'company': serializer.toJson<String?>(company),
@@ -3038,12 +3595,16 @@ class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
   }
 
   CachedWarehouse copyWith({
+    String? ownerServer,
+    String? ownerUser,
     String? name,
     String? warehouseName,
     Value<String?> company = const Value.absent(),
     bool? isVehicle,
     DateTime? syncedAt,
   }) => CachedWarehouse(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
     name: name ?? this.name,
     warehouseName: warehouseName ?? this.warehouseName,
     company: company.present ? company.value : this.company,
@@ -3052,6 +3613,10 @@ class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
   );
   CachedWarehouse copyWithCompanion(CachedWarehousesCompanion data) {
     return CachedWarehouse(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
       name: data.name.present ? data.name.value : this.name,
       warehouseName: data.warehouseName.present
           ? data.warehouseName.value
@@ -3065,6 +3630,8 @@ class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
   @override
   String toString() {
     return (StringBuffer('CachedWarehouse(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('name: $name, ')
           ..write('warehouseName: $warehouseName, ')
           ..write('company: $company, ')
@@ -3075,12 +3642,21 @@ class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(name, warehouseName, company, isVehicle, syncedAt);
+  int get hashCode => Object.hash(
+    ownerServer,
+    ownerUser,
+    name,
+    warehouseName,
+    company,
+    isVehicle,
+    syncedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CachedWarehouse &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
           other.name == this.name &&
           other.warehouseName == this.warehouseName &&
           other.company == this.company &&
@@ -3089,6 +3665,8 @@ class CachedWarehouse extends DataClass implements Insertable<CachedWarehouse> {
 }
 
 class CachedWarehousesCompanion extends UpdateCompanion<CachedWarehouse> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
   final Value<String> name;
   final Value<String> warehouseName;
   final Value<String?> company;
@@ -3096,6 +3674,8 @@ class CachedWarehousesCompanion extends UpdateCompanion<CachedWarehouse> {
   final Value<DateTime> syncedAt;
   final Value<int> rowid;
   const CachedWarehousesCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     this.name = const Value.absent(),
     this.warehouseName = const Value.absent(),
     this.company = const Value.absent(),
@@ -3104,6 +3684,8 @@ class CachedWarehousesCompanion extends UpdateCompanion<CachedWarehouse> {
     this.rowid = const Value.absent(),
   });
   CachedWarehousesCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     required String name,
     required String warehouseName,
     this.company = const Value.absent(),
@@ -3115,6 +3697,8 @@ class CachedWarehousesCompanion extends UpdateCompanion<CachedWarehouse> {
        isVehicle = Value(isVehicle),
        syncedAt = Value(syncedAt);
   static Insertable<CachedWarehouse> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
     Expression<String>? name,
     Expression<String>? warehouseName,
     Expression<String>? company,
@@ -3123,6 +3707,8 @@ class CachedWarehousesCompanion extends UpdateCompanion<CachedWarehouse> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
       if (name != null) 'name': name,
       if (warehouseName != null) 'warehouse_name': warehouseName,
       if (company != null) 'company': company,
@@ -3133,6 +3719,8 @@ class CachedWarehousesCompanion extends UpdateCompanion<CachedWarehouse> {
   }
 
   CachedWarehousesCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
     Value<String>? name,
     Value<String>? warehouseName,
     Value<String?>? company,
@@ -3141,6 +3729,8 @@ class CachedWarehousesCompanion extends UpdateCompanion<CachedWarehouse> {
     Value<int>? rowid,
   }) {
     return CachedWarehousesCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
       name: name ?? this.name,
       warehouseName: warehouseName ?? this.warehouseName,
       company: company ?? this.company,
@@ -3153,6 +3743,12 @@ class CachedWarehousesCompanion extends UpdateCompanion<CachedWarehouse> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
     }
@@ -3177,6 +3773,8 @@ class CachedWarehousesCompanion extends UpdateCompanion<CachedWarehouse> {
   @override
   String toString() {
     return (StringBuffer('CachedWarehousesCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('name: $name, ')
           ..write('warehouseName: $warehouseName, ')
           ..write('company: $company, ')
@@ -3194,6 +3792,30 @@ class $CachedStockOffersTable extends CachedStockOffers
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $CachedStockOffersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _customerMeta = const VerificationMeta(
     'customer',
   );
@@ -3262,6 +3884,8 @@ class $CachedStockOffersTable extends CachedStockOffers
   );
   @override
   List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
     customer,
     itemCode,
     searchText,
@@ -3281,6 +3905,21 @@ class $CachedStockOffersTable extends CachedStockOffers
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
     if (data.containsKey('customer')) {
       context.handle(
         _customerMeta,
@@ -3339,11 +3978,24 @@ class $CachedStockOffersTable extends CachedStockOffers
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {customer, itemCode};
+  Set<GeneratedColumn> get $primaryKey => {
+    ownerServer,
+    ownerUser,
+    customer,
+    itemCode,
+  };
   @override
   CachedStockOffer map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return CachedStockOffer(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
       customer: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}customer'],
@@ -3379,6 +4031,8 @@ class $CachedStockOffersTable extends CachedStockOffers
 
 class CachedStockOffer extends DataClass
     implements Insertable<CachedStockOffer> {
+  final String ownerServer;
+  final String ownerUser;
   final String customer;
   final String itemCode;
   final String searchText;
@@ -3386,6 +4040,8 @@ class CachedStockOffer extends DataClass
   final String payloadJson;
   final DateTime syncedAt;
   const CachedStockOffer({
+    required this.ownerServer,
+    required this.ownerUser,
     required this.customer,
     required this.itemCode,
     required this.searchText,
@@ -3396,6 +4052,8 @@ class CachedStockOffer extends DataClass
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
     map['customer'] = Variable<String>(customer);
     map['item_code'] = Variable<String>(itemCode);
     map['search_text'] = Variable<String>(searchText);
@@ -3407,6 +4065,8 @@ class CachedStockOffer extends DataClass
 
   CachedStockOffersCompanion toCompanion(bool nullToAbsent) {
     return CachedStockOffersCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
       customer: Value(customer),
       itemCode: Value(itemCode),
       searchText: Value(searchText),
@@ -3422,6 +4082,8 @@ class CachedStockOffer extends DataClass
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CachedStockOffer(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
       customer: serializer.fromJson<String>(json['customer']),
       itemCode: serializer.fromJson<String>(json['itemCode']),
       searchText: serializer.fromJson<String>(json['searchText']),
@@ -3434,6 +4096,8 @@ class CachedStockOffer extends DataClass
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
       'customer': serializer.toJson<String>(customer),
       'itemCode': serializer.toJson<String>(itemCode),
       'searchText': serializer.toJson<String>(searchText),
@@ -3444,6 +4108,8 @@ class CachedStockOffer extends DataClass
   }
 
   CachedStockOffer copyWith({
+    String? ownerServer,
+    String? ownerUser,
     String? customer,
     String? itemCode,
     String? searchText,
@@ -3451,6 +4117,8 @@ class CachedStockOffer extends DataClass
     String? payloadJson,
     DateTime? syncedAt,
   }) => CachedStockOffer(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
     customer: customer ?? this.customer,
     itemCode: itemCode ?? this.itemCode,
     searchText: searchText ?? this.searchText,
@@ -3460,6 +4128,10 @@ class CachedStockOffer extends DataClass
   );
   CachedStockOffer copyWithCompanion(CachedStockOffersCompanion data) {
     return CachedStockOffer(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
       customer: data.customer.present ? data.customer.value : this.customer,
       itemCode: data.itemCode.present ? data.itemCode.value : this.itemCode,
       searchText: data.searchText.present
@@ -3478,6 +4150,8 @@ class CachedStockOffer extends DataClass
   @override
   String toString() {
     return (StringBuffer('CachedStockOffer(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('customer: $customer, ')
           ..write('itemCode: $itemCode, ')
           ..write('searchText: $searchText, ')
@@ -3490,6 +4164,8 @@ class CachedStockOffer extends DataClass
 
   @override
   int get hashCode => Object.hash(
+    ownerServer,
+    ownerUser,
     customer,
     itemCode,
     searchText,
@@ -3501,6 +4177,8 @@ class CachedStockOffer extends DataClass
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CachedStockOffer &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
           other.customer == this.customer &&
           other.itemCode == this.itemCode &&
           other.searchText == this.searchText &&
@@ -3510,6 +4188,8 @@ class CachedStockOffer extends DataClass
 }
 
 class CachedStockOffersCompanion extends UpdateCompanion<CachedStockOffer> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
   final Value<String> customer;
   final Value<String> itemCode;
   final Value<String> searchText;
@@ -3518,6 +4198,8 @@ class CachedStockOffersCompanion extends UpdateCompanion<CachedStockOffer> {
   final Value<DateTime> syncedAt;
   final Value<int> rowid;
   const CachedStockOffersCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     this.customer = const Value.absent(),
     this.itemCode = const Value.absent(),
     this.searchText = const Value.absent(),
@@ -3527,6 +4209,8 @@ class CachedStockOffersCompanion extends UpdateCompanion<CachedStockOffer> {
     this.rowid = const Value.absent(),
   });
   CachedStockOffersCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     required String customer,
     required String itemCode,
     required String searchText,
@@ -3541,6 +4225,8 @@ class CachedStockOffersCompanion extends UpdateCompanion<CachedStockOffer> {
        payloadJson = Value(payloadJson),
        syncedAt = Value(syncedAt);
   static Insertable<CachedStockOffer> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
     Expression<String>? customer,
     Expression<String>? itemCode,
     Expression<String>? searchText,
@@ -3550,6 +4236,8 @@ class CachedStockOffersCompanion extends UpdateCompanion<CachedStockOffer> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
       if (customer != null) 'customer': customer,
       if (itemCode != null) 'item_code': itemCode,
       if (searchText != null) 'search_text': searchText,
@@ -3561,6 +4249,8 @@ class CachedStockOffersCompanion extends UpdateCompanion<CachedStockOffer> {
   }
 
   CachedStockOffersCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
     Value<String>? customer,
     Value<String>? itemCode,
     Value<String>? searchText,
@@ -3570,6 +4260,8 @@ class CachedStockOffersCompanion extends UpdateCompanion<CachedStockOffer> {
     Value<int>? rowid,
   }) {
     return CachedStockOffersCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
       customer: customer ?? this.customer,
       itemCode: itemCode ?? this.itemCode,
       searchText: searchText ?? this.searchText,
@@ -3583,6 +4275,12 @@ class CachedStockOffersCompanion extends UpdateCompanion<CachedStockOffer> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
     if (customer.present) {
       map['customer'] = Variable<String>(customer.value);
     }
@@ -3610,6 +4308,8 @@ class CachedStockOffersCompanion extends UpdateCompanion<CachedStockOffer> {
   @override
   String toString() {
     return (StringBuffer('CachedStockOffersCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('customer: $customer, ')
           ..write('itemCode: $itemCode, ')
           ..write('searchText: $searchText, ')
@@ -3628,6 +4328,30 @@ class $CachedOrdersTable extends CachedOrders
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $CachedOrdersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
   late final GeneratedColumn<String> name = GeneratedColumn<String>(
@@ -3746,6 +4470,8 @@ class $CachedOrdersTable extends CachedOrders
   );
   @override
   List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
     name,
     uuid,
     customer,
@@ -3770,6 +4496,21 @@ class $CachedOrdersTable extends CachedOrders
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
     if (data.containsKey('name')) {
       context.handle(
         _nameMeta,
@@ -3862,11 +4603,19 @@ class $CachedOrdersTable extends CachedOrders
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {name};
+  Set<GeneratedColumn> get $primaryKey => {ownerServer, ownerUser, name};
   @override
   CachedOrder map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return CachedOrder(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -3921,6 +4670,8 @@ class $CachedOrdersTable extends CachedOrders
 }
 
 class CachedOrder extends DataClass implements Insertable<CachedOrder> {
+  final String ownerServer;
+  final String ownerUser;
   final String name;
   final String? uuid;
   final String? customer;
@@ -3933,6 +4684,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
   final String payloadJson;
   final DateTime syncedAt;
   const CachedOrder({
+    required this.ownerServer,
+    required this.ownerUser,
     required this.name,
     this.uuid,
     this.customer,
@@ -3948,6 +4701,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
     map['name'] = Variable<String>(name);
     if (!nullToAbsent || uuid != null) {
       map['uuid'] = Variable<String>(uuid);
@@ -3976,6 +4731,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
 
   CachedOrdersCompanion toCompanion(bool nullToAbsent) {
     return CachedOrdersCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
       name: Value(name),
       uuid: uuid == null && nullToAbsent ? const Value.absent() : Value(uuid),
       customer: customer == null && nullToAbsent
@@ -4006,6 +4763,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CachedOrder(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
       name: serializer.fromJson<String>(json['name']),
       uuid: serializer.fromJson<String?>(json['uuid']),
       customer: serializer.fromJson<String?>(json['customer']),
@@ -4023,6 +4782,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
       'name': serializer.toJson<String>(name),
       'uuid': serializer.toJson<String?>(uuid),
       'customer': serializer.toJson<String?>(customer),
@@ -4038,6 +4799,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
   }
 
   CachedOrder copyWith({
+    String? ownerServer,
+    String? ownerUser,
     String? name,
     Value<String?> uuid = const Value.absent(),
     Value<String?> customer = const Value.absent(),
@@ -4050,6 +4813,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
     String? payloadJson,
     DateTime? syncedAt,
   }) => CachedOrder(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
     name: name ?? this.name,
     uuid: uuid.present ? uuid.value : this.uuid,
     customer: customer.present ? customer.value : this.customer,
@@ -4068,6 +4833,10 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
   );
   CachedOrder copyWithCompanion(CachedOrdersCompanion data) {
     return CachedOrder(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
       name: data.name.present ? data.name.value : this.name,
       uuid: data.uuid.present ? data.uuid.value : this.uuid,
       customer: data.customer.present ? data.customer.value : this.customer,
@@ -4095,6 +4864,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
   @override
   String toString() {
     return (StringBuffer('CachedOrder(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('name: $name, ')
           ..write('uuid: $uuid, ')
           ..write('customer: $customer, ')
@@ -4112,6 +4883,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
 
   @override
   int get hashCode => Object.hash(
+    ownerServer,
+    ownerUser,
     name,
     uuid,
     customer,
@@ -4128,6 +4901,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CachedOrder &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
           other.name == this.name &&
           other.uuid == this.uuid &&
           other.customer == this.customer &&
@@ -4142,6 +4917,8 @@ class CachedOrder extends DataClass implements Insertable<CachedOrder> {
 }
 
 class CachedOrdersCompanion extends UpdateCompanion<CachedOrder> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
   final Value<String> name;
   final Value<String?> uuid;
   final Value<String?> customer;
@@ -4155,6 +4932,8 @@ class CachedOrdersCompanion extends UpdateCompanion<CachedOrder> {
   final Value<DateTime> syncedAt;
   final Value<int> rowid;
   const CachedOrdersCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     this.name = const Value.absent(),
     this.uuid = const Value.absent(),
     this.customer = const Value.absent(),
@@ -4169,6 +4948,8 @@ class CachedOrdersCompanion extends UpdateCompanion<CachedOrder> {
     this.rowid = const Value.absent(),
   });
   CachedOrdersCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     required String name,
     this.uuid = const Value.absent(),
     this.customer = const Value.absent(),
@@ -4187,6 +4968,8 @@ class CachedOrdersCompanion extends UpdateCompanion<CachedOrder> {
        payloadJson = Value(payloadJson),
        syncedAt = Value(syncedAt);
   static Insertable<CachedOrder> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
     Expression<String>? name,
     Expression<String>? uuid,
     Expression<String>? customer,
@@ -4201,6 +4984,8 @@ class CachedOrdersCompanion extends UpdateCompanion<CachedOrder> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
       if (name != null) 'name': name,
       if (uuid != null) 'uuid': uuid,
       if (customer != null) 'customer': customer,
@@ -4217,6 +5002,8 @@ class CachedOrdersCompanion extends UpdateCompanion<CachedOrder> {
   }
 
   CachedOrdersCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
     Value<String>? name,
     Value<String?>? uuid,
     Value<String?>? customer,
@@ -4231,6 +5018,8 @@ class CachedOrdersCompanion extends UpdateCompanion<CachedOrder> {
     Value<int>? rowid,
   }) {
     return CachedOrdersCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
       name: name ?? this.name,
       uuid: uuid ?? this.uuid,
       customer: customer ?? this.customer,
@@ -4249,6 +5038,12 @@ class CachedOrdersCompanion extends UpdateCompanion<CachedOrder> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
     }
@@ -4291,6 +5086,8 @@ class CachedOrdersCompanion extends UpdateCompanion<CachedOrder> {
   @override
   String toString() {
     return (StringBuffer('CachedOrdersCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('name: $name, ')
           ..write('uuid: $uuid, ')
           ..write('customer: $customer, ')
@@ -4314,6 +5111,30 @@ class $SyncOutboxEntriesTable extends SyncOutboxEntries
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $SyncOutboxEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _opUuidMeta = const VerificationMeta('opUuid');
   @override
   late final GeneratedColumn<String> opUuid = GeneratedColumn<String>(
@@ -4465,6 +5286,8 @@ class $SyncOutboxEntriesTable extends SyncOutboxEntries
   );
   @override
   List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
     opUuid,
     opType,
     payloadJson,
@@ -4492,6 +5315,21 @@ class $SyncOutboxEntriesTable extends SyncOutboxEntries
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
     if (data.containsKey('op_uuid')) {
       context.handle(
         _opUuidMeta,
@@ -4609,11 +5447,19 @@ class $SyncOutboxEntriesTable extends SyncOutboxEntries
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {opUuid};
+  Set<GeneratedColumn> get $primaryKey => {ownerServer, ownerUser, opUuid};
   @override
   SyncOutboxEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return SyncOutboxEntry(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
       opUuid: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}op_uuid'],
@@ -4680,6 +5526,8 @@ class $SyncOutboxEntriesTable extends SyncOutboxEntries
 }
 
 class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
+  final String ownerServer;
+  final String ownerUser;
   final String opUuid;
   final String opType;
   final String payloadJson;
@@ -4695,6 +5543,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   final String? attachmentName;
   final String? uploadedPhotoUrl;
   const SyncOutboxEntry({
+    required this.ownerServer,
+    required this.ownerUser,
     required this.opUuid,
     required this.opType,
     required this.payloadJson,
@@ -4713,6 +5563,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
     map['op_uuid'] = Variable<String>(opUuid);
     map['op_type'] = Variable<String>(opType);
     map['payload_json'] = Variable<String>(payloadJson);
@@ -4746,6 +5598,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
 
   SyncOutboxEntriesCompanion toCompanion(bool nullToAbsent) {
     return SyncOutboxEntriesCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
       opUuid: Value(opUuid),
       opType: Value(opType),
       payloadJson: Value(payloadJson),
@@ -4783,6 +5637,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return SyncOutboxEntry(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
       opUuid: serializer.fromJson<String>(json['opUuid']),
       opType: serializer.fromJson<String>(json['opType']),
       payloadJson: serializer.fromJson<String>(json['payloadJson']),
@@ -4803,6 +5659,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
       'opUuid': serializer.toJson<String>(opUuid),
       'opType': serializer.toJson<String>(opType),
       'payloadJson': serializer.toJson<String>(payloadJson),
@@ -4821,6 +5679,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   }
 
   SyncOutboxEntry copyWith({
+    String? ownerServer,
+    String? ownerUser,
     String? opUuid,
     String? opType,
     String? payloadJson,
@@ -4836,6 +5696,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     Value<String?> attachmentName = const Value.absent(),
     Value<String?> uploadedPhotoUrl = const Value.absent(),
   }) => SyncOutboxEntry(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
     opUuid: opUuid ?? this.opUuid,
     opType: opType ?? this.opType,
     payloadJson: payloadJson ?? this.payloadJson,
@@ -4859,6 +5721,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   );
   SyncOutboxEntry copyWithCompanion(SyncOutboxEntriesCompanion data) {
     return SyncOutboxEntry(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
       opUuid: data.opUuid.present ? data.opUuid.value : this.opUuid,
       opType: data.opType.present ? data.opType.value : this.opType,
       payloadJson: data.payloadJson.present
@@ -4893,6 +5759,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   @override
   String toString() {
     return (StringBuffer('SyncOutboxEntry(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('opUuid: $opUuid, ')
           ..write('opType: $opType, ')
           ..write('payloadJson: $payloadJson, ')
@@ -4913,6 +5781,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
 
   @override
   int get hashCode => Object.hash(
+    ownerServer,
+    ownerUser,
     opUuid,
     opType,
     payloadJson,
@@ -4932,6 +5802,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is SyncOutboxEntry &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
           other.opUuid == this.opUuid &&
           other.opType == this.opType &&
           other.payloadJson == this.payloadJson &&
@@ -4949,6 +5821,8 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
 }
 
 class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
   final Value<String> opUuid;
   final Value<String> opType;
   final Value<String> payloadJson;
@@ -4965,6 +5839,8 @@ class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
   final Value<String?> uploadedPhotoUrl;
   final Value<int> rowid;
   const SyncOutboxEntriesCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     this.opUuid = const Value.absent(),
     this.opType = const Value.absent(),
     this.payloadJson = const Value.absent(),
@@ -4982,6 +5858,8 @@ class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
     this.rowid = const Value.absent(),
   });
   SyncOutboxEntriesCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
     required String opUuid,
     required String opType,
     required String payloadJson,
@@ -5005,6 +5883,8 @@ class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
        createdAt = Value(createdAt),
        updatedAt = Value(updatedAt);
   static Insertable<SyncOutboxEntry> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
     Expression<String>? opUuid,
     Expression<String>? opType,
     Expression<String>? payloadJson,
@@ -5022,6 +5902,8 @@ class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
       if (opUuid != null) 'op_uuid': opUuid,
       if (opType != null) 'op_type': opType,
       if (payloadJson != null) 'payload_json': payloadJson,
@@ -5041,6 +5923,8 @@ class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
   }
 
   SyncOutboxEntriesCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
     Value<String>? opUuid,
     Value<String>? opType,
     Value<String>? payloadJson,
@@ -5058,6 +5942,8 @@ class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
     Value<int>? rowid,
   }) {
     return SyncOutboxEntriesCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
       opUuid: opUuid ?? this.opUuid,
       opType: opType ?? this.opType,
       payloadJson: payloadJson ?? this.payloadJson,
@@ -5079,6 +5965,12 @@ class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
     if (opUuid.present) {
       map['op_uuid'] = Variable<String>(opUuid.value);
     }
@@ -5130,6 +6022,8 @@ class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
   @override
   String toString() {
     return (StringBuffer('SyncOutboxEntriesCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
           ..write('opUuid: $opUuid, ')
           ..write('opType: $opType, ')
           ..write('payloadJson: $payloadJson, ')
@@ -5187,6 +6081,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
 
 typedef $$CachedOutletsTableCreateCompanionBuilder =
     CachedOutletsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       required String name,
       required String customerName,
       Value<String?> territory,
@@ -5203,6 +6099,8 @@ typedef $$CachedOutletsTableCreateCompanionBuilder =
     });
 typedef $$CachedOutletsTableUpdateCompanionBuilder =
     CachedOutletsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       Value<String> name,
       Value<String> customerName,
       Value<String?> territory,
@@ -5227,6 +6125,16 @@ class $$CachedOutletsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnFilters(column),
@@ -5297,6 +6205,16 @@ class $$CachedOutletsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
@@ -5367,6 +6285,14 @@ class $$CachedOutletsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
 
@@ -5445,6 +6371,8 @@ class $$CachedOutletsTableTableManager
               $$CachedOutletsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String> customerName = const Value.absent(),
                 Value<String?> territory = const Value.absent(),
@@ -5459,6 +6387,8 @@ class $$CachedOutletsTableTableManager
                 Value<DateTime> syncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedOutletsCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 name: name,
                 customerName: customerName,
                 territory: territory,
@@ -5475,6 +6405,8 @@ class $$CachedOutletsTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 required String name,
                 required String customerName,
                 Value<String?> territory = const Value.absent(),
@@ -5489,6 +6421,8 @@ class $$CachedOutletsTableTableManager
                 required DateTime syncedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedOutletsCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 name: name,
                 customerName: customerName,
                 territory: territory,
@@ -5539,6 +6473,8 @@ typedef $$CachedOutletsTableProcessedTableManager =
     >;
 typedef $$CachedVisitsTableCreateCompanionBuilder =
     CachedVisitsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       required String name,
       Value<String?> uuid,
       Value<String?> customer,
@@ -5551,6 +6487,8 @@ typedef $$CachedVisitsTableCreateCompanionBuilder =
     });
 typedef $$CachedVisitsTableUpdateCompanionBuilder =
     CachedVisitsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       Value<String> name,
       Value<String?> uuid,
       Value<String?> customer,
@@ -5571,6 +6509,16 @@ class $$CachedVisitsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnFilters(column),
@@ -5621,6 +6569,16 @@ class $$CachedVisitsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
@@ -5671,6 +6629,14 @@ class $$CachedVisitsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
 
@@ -5733,6 +6699,8 @@ class $$CachedVisitsTableTableManager
               $$CachedVisitsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String?> uuid = const Value.absent(),
                 Value<String?> customer = const Value.absent(),
@@ -5743,6 +6711,8 @@ class $$CachedVisitsTableTableManager
                 Value<DateTime> syncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedVisitsCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 name: name,
                 uuid: uuid,
                 customer: customer,
@@ -5755,6 +6725,8 @@ class $$CachedVisitsTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 required String name,
                 Value<String?> uuid = const Value.absent(),
                 Value<String?> customer = const Value.absent(),
@@ -5765,6 +6737,8 @@ class $$CachedVisitsTableTableManager
                 required DateTime syncedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedVisitsCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 name: name,
                 uuid: uuid,
                 customer: customer,
@@ -5810,12 +6784,16 @@ typedef $$CachedVisitsTableProcessedTableManager =
       PrefetchHooks Function()
     >;
 typedef $$KvEntriesTableCreateCompanionBuilder = KvEntriesCompanion Function({
+  Value<String> ownerServer,
+  Value<String> ownerUser,
   required String key,
   required String value,
   required DateTime updatedAt,
   Value<int> rowid,
 });
 typedef $$KvEntriesTableUpdateCompanionBuilder = KvEntriesCompanion Function({
+  Value<String> ownerServer,
+  Value<String> ownerUser,
   Value<String> key,
   Value<String> value,
   Value<DateTime> updatedAt,
@@ -5831,6 +6809,16 @@ class $$KvEntriesTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get key => $composableBuilder(
     column: $table.key,
     builder: (column) => ColumnFilters(column),
@@ -5856,6 +6844,16 @@ class $$KvEntriesTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get key => $composableBuilder(
     column: $table.key,
     builder: (column) => ColumnOrderings(column),
@@ -5881,6 +6879,14 @@ class $$KvEntriesTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
   GeneratedColumn<String> get key =>
       $composableBuilder(column: $table.key, builder: (column) => column);
 
@@ -5919,11 +6925,15 @@ class $$KvEntriesTableTableManager
               $$KvEntriesTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 Value<String> key = const Value.absent(),
                 Value<String> value = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => KvEntriesCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 key: key,
                 value: value,
                 updatedAt: updatedAt,
@@ -5931,11 +6941,15 @@ class $$KvEntriesTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 required String key,
                 required String value,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
               }) => KvEntriesCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 key: key,
                 value: value,
                 updatedAt: updatedAt,
@@ -5974,6 +6988,8 @@ typedef $$KvEntriesTableProcessedTableManager =
     >;
 typedef $$CachedCatalogItemsTableCreateCompanionBuilder =
     CachedCatalogItemsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       required String itemCode,
       required String itemName,
       Value<String?> itemGroup,
@@ -5991,6 +7007,8 @@ typedef $$CachedCatalogItemsTableCreateCompanionBuilder =
     });
 typedef $$CachedCatalogItemsTableUpdateCompanionBuilder =
     CachedCatalogItemsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       Value<String> itemCode,
       Value<String> itemName,
       Value<String?> itemGroup,
@@ -6016,6 +7034,16 @@ class $$CachedCatalogItemsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get itemCode => $composableBuilder(
     column: $table.itemCode,
     builder: (column) => ColumnFilters(column),
@@ -6091,6 +7119,16 @@ class $$CachedCatalogItemsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get itemCode => $composableBuilder(
     column: $table.itemCode,
     builder: (column) => ColumnOrderings(column),
@@ -6166,6 +7204,14 @@ class $$CachedCatalogItemsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
   GeneratedColumn<String> get itemCode =>
       $composableBuilder(column: $table.itemCode, builder: (column) => column);
 
@@ -6254,6 +7300,8 @@ class $$CachedCatalogItemsTableTableManager
               ),
           updateCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 Value<String> itemCode = const Value.absent(),
                 Value<String> itemName = const Value.absent(),
                 Value<String?> itemGroup = const Value.absent(),
@@ -6269,6 +7317,8 @@ class $$CachedCatalogItemsTableTableManager
                 Value<DateTime> syncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedCatalogItemsCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 itemCode: itemCode,
                 itemName: itemName,
                 itemGroup: itemGroup,
@@ -6286,6 +7336,8 @@ class $$CachedCatalogItemsTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 required String itemCode,
                 required String itemName,
                 Value<String?> itemGroup = const Value.absent(),
@@ -6301,6 +7353,8 @@ class $$CachedCatalogItemsTableTableManager
                 required DateTime syncedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedCatalogItemsCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 itemCode: itemCode,
                 itemName: itemName,
                 itemGroup: itemGroup,
@@ -6358,6 +7412,8 @@ typedef $$CachedCatalogItemsTableProcessedTableManager =
     >;
 typedef $$CachedStockSnapshotsTableCreateCompanionBuilder =
     CachedStockSnapshotsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       required String itemCode,
       required String warehouse,
       required double actualQty,
@@ -6369,6 +7425,8 @@ typedef $$CachedStockSnapshotsTableCreateCompanionBuilder =
     });
 typedef $$CachedStockSnapshotsTableUpdateCompanionBuilder =
     CachedStockSnapshotsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       Value<String> itemCode,
       Value<String> warehouse,
       Value<double> actualQty,
@@ -6388,6 +7446,16 @@ class $$CachedStockSnapshotsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get itemCode => $composableBuilder(
     column: $table.itemCode,
     builder: (column) => ColumnFilters(column),
@@ -6433,6 +7501,16 @@ class $$CachedStockSnapshotsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get itemCode => $composableBuilder(
     column: $table.itemCode,
     builder: (column) => ColumnOrderings(column),
@@ -6478,6 +7556,14 @@ class $$CachedStockSnapshotsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
   GeneratedColumn<String> get itemCode =>
       $composableBuilder(column: $table.itemCode, builder: (column) => column);
 
@@ -6549,6 +7635,8 @@ class $$CachedStockSnapshotsTableTableManager
               ),
           updateCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 Value<String> itemCode = const Value.absent(),
                 Value<String> warehouse = const Value.absent(),
                 Value<double> actualQty = const Value.absent(),
@@ -6558,6 +7646,8 @@ class $$CachedStockSnapshotsTableTableManager
                 Value<DateTime> syncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedStockSnapshotsCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 itemCode: itemCode,
                 warehouse: warehouse,
                 actualQty: actualQty,
@@ -6569,6 +7659,8 @@ class $$CachedStockSnapshotsTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 required String itemCode,
                 required String warehouse,
                 required double actualQty,
@@ -6578,6 +7670,8 @@ class $$CachedStockSnapshotsTableTableManager
                 required DateTime syncedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedStockSnapshotsCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 itemCode: itemCode,
                 warehouse: warehouse,
                 actualQty: actualQty,
@@ -6629,6 +7723,8 @@ typedef $$CachedStockSnapshotsTableProcessedTableManager =
     >;
 typedef $$CachedWarehousesTableCreateCompanionBuilder =
     CachedWarehousesCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       required String name,
       required String warehouseName,
       Value<String?> company,
@@ -6638,6 +7734,8 @@ typedef $$CachedWarehousesTableCreateCompanionBuilder =
     });
 typedef $$CachedWarehousesTableUpdateCompanionBuilder =
     CachedWarehousesCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       Value<String> name,
       Value<String> warehouseName,
       Value<String?> company,
@@ -6655,6 +7753,16 @@ class $$CachedWarehousesTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnFilters(column),
@@ -6690,6 +7798,16 @@ class $$CachedWarehousesTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
@@ -6725,6 +7843,14 @@ class $$CachedWarehousesTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
 
@@ -6780,6 +7906,8 @@ class $$CachedWarehousesTableTableManager
               $$CachedWarehousesTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String> warehouseName = const Value.absent(),
                 Value<String?> company = const Value.absent(),
@@ -6787,6 +7915,8 @@ class $$CachedWarehousesTableTableManager
                 Value<DateTime> syncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedWarehousesCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 name: name,
                 warehouseName: warehouseName,
                 company: company,
@@ -6796,6 +7926,8 @@ class $$CachedWarehousesTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 required String name,
                 required String warehouseName,
                 Value<String?> company = const Value.absent(),
@@ -6803,6 +7935,8 @@ class $$CachedWarehousesTableTableManager
                 required DateTime syncedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedWarehousesCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 name: name,
                 warehouseName: warehouseName,
                 company: company,
@@ -6846,6 +7980,8 @@ typedef $$CachedWarehousesTableProcessedTableManager =
     >;
 typedef $$CachedStockOffersTableCreateCompanionBuilder =
     CachedStockOffersCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       required String customer,
       required String itemCode,
       required String searchText,
@@ -6856,6 +7992,8 @@ typedef $$CachedStockOffersTableCreateCompanionBuilder =
     });
 typedef $$CachedStockOffersTableUpdateCompanionBuilder =
     CachedStockOffersCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       Value<String> customer,
       Value<String> itemCode,
       Value<String> searchText,
@@ -6874,6 +8012,16 @@ class $$CachedStockOffersTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get customer => $composableBuilder(
     column: $table.customer,
     builder: (column) => ColumnFilters(column),
@@ -6914,6 +8062,16 @@ class $$CachedStockOffersTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get customer => $composableBuilder(
     column: $table.customer,
     builder: (column) => ColumnOrderings(column),
@@ -6954,6 +8112,14 @@ class $$CachedStockOffersTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
   GeneratedColumn<String> get customer =>
       $composableBuilder(column: $table.customer, builder: (column) => column);
 
@@ -7019,6 +8185,8 @@ class $$CachedStockOffersTableTableManager
               ),
           updateCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 Value<String> customer = const Value.absent(),
                 Value<String> itemCode = const Value.absent(),
                 Value<String> searchText = const Value.absent(),
@@ -7027,6 +8195,8 @@ class $$CachedStockOffersTableTableManager
                 Value<DateTime> syncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedStockOffersCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 customer: customer,
                 itemCode: itemCode,
                 searchText: searchText,
@@ -7037,6 +8207,8 @@ class $$CachedStockOffersTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 required String customer,
                 required String itemCode,
                 required String searchText,
@@ -7045,6 +8217,8 @@ class $$CachedStockOffersTableTableManager
                 required DateTime syncedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedStockOffersCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 customer: customer,
                 itemCode: itemCode,
                 searchText: searchText,
@@ -7093,6 +8267,8 @@ typedef $$CachedStockOffersTableProcessedTableManager =
     >;
 typedef $$CachedOrdersTableCreateCompanionBuilder =
     CachedOrdersCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       required String name,
       Value<String?> uuid,
       Value<String?> customer,
@@ -7108,6 +8284,8 @@ typedef $$CachedOrdersTableCreateCompanionBuilder =
     });
 typedef $$CachedOrdersTableUpdateCompanionBuilder =
     CachedOrdersCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       Value<String> name,
       Value<String?> uuid,
       Value<String?> customer,
@@ -7131,6 +8309,16 @@ class $$CachedOrdersTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnFilters(column),
@@ -7196,6 +8384,16 @@ class $$CachedOrdersTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
@@ -7261,6 +8459,14 @@ class $$CachedOrdersTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
 
@@ -7336,6 +8542,8 @@ class $$CachedOrdersTableTableManager
               $$CachedOrdersTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String?> uuid = const Value.absent(),
                 Value<String?> customer = const Value.absent(),
@@ -7349,6 +8557,8 @@ class $$CachedOrdersTableTableManager
                 Value<DateTime> syncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedOrdersCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 name: name,
                 uuid: uuid,
                 customer: customer,
@@ -7364,6 +8574,8 @@ class $$CachedOrdersTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 required String name,
                 Value<String?> uuid = const Value.absent(),
                 Value<String?> customer = const Value.absent(),
@@ -7377,6 +8589,8 @@ class $$CachedOrdersTableTableManager
                 required DateTime syncedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedOrdersCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 name: name,
                 uuid: uuid,
                 customer: customer,
@@ -7426,6 +8640,8 @@ typedef $$CachedOrdersTableProcessedTableManager =
     >;
 typedef $$SyncOutboxEntriesTableCreateCompanionBuilder =
     SyncOutboxEntriesCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       required String opUuid,
       required String opType,
       required String payloadJson,
@@ -7444,6 +8660,8 @@ typedef $$SyncOutboxEntriesTableCreateCompanionBuilder =
     });
 typedef $$SyncOutboxEntriesTableUpdateCompanionBuilder =
     SyncOutboxEntriesCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
       Value<String> opUuid,
       Value<String> opType,
       Value<String> payloadJson,
@@ -7470,6 +8688,16 @@ class $$SyncOutboxEntriesTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get opUuid => $composableBuilder(
     column: $table.opUuid,
     builder: (column) => ColumnFilters(column),
@@ -7550,6 +8778,16 @@ class $$SyncOutboxEntriesTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get opUuid => $composableBuilder(
     column: $table.opUuid,
     builder: (column) => ColumnOrderings(column),
@@ -7630,6 +8868,14 @@ class $$SyncOutboxEntriesTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
   GeneratedColumn<String> get opUuid =>
       $composableBuilder(column: $table.opUuid, builder: (column) => column);
 
@@ -7727,6 +8973,8 @@ class $$SyncOutboxEntriesTableTableManager
               ),
           updateCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 Value<String> opUuid = const Value.absent(),
                 Value<String> opType = const Value.absent(),
                 Value<String> payloadJson = const Value.absent(),
@@ -7743,6 +8991,8 @@ class $$SyncOutboxEntriesTableTableManager
                 Value<String?> uploadedPhotoUrl = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncOutboxEntriesCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 opUuid: opUuid,
                 opType: opType,
                 payloadJson: payloadJson,
@@ -7761,6 +9011,8 @@ class $$SyncOutboxEntriesTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
                 required String opUuid,
                 required String opType,
                 required String payloadJson,
@@ -7777,6 +9029,8 @@ class $$SyncOutboxEntriesTableTableManager
                 Value<String?> uploadedPhotoUrl = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncOutboxEntriesCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
                 opUuid: opUuid,
                 opType: opType,
                 payloadJson: payloadJson,

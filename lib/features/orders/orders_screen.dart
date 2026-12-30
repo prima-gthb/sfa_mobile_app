@@ -24,7 +24,9 @@ class OrdersScreen extends ConsumerWidget {
       );
     } else if (report.entriesProcessed == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Master data tersinkron. Tidak ada antrean transaksi.')),
+        const SnackBar(
+          content: Text('Master data tersinkron. Tidak ada antrean transaksi.'),
+        ),
       );
     } else {
       final result = report.result;
@@ -60,19 +62,27 @@ class OrdersScreen extends ConsumerWidget {
                   Row(
                     children: [
                       Icon(
-                        syncState.syncing ? Icons.sync : Icons.cloud_done_outlined,
-                        color: syncState.lastError != null ? Colors.orange.shade800 : null,
+                        syncState.syncing
+                            ? Icons.sync
+                            : Icons.cloud_done_outlined,
+                        color: syncState.lastError != null
+                            ? Colors.orange.shade800
+                            : null,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          syncState.syncing ? 'Menyinkronkan...' : 'Sinkronisasi Offline',
+                          syncState.syncing
+                              ? 'Menyinkronkan...'
+                              : 'Sinkronisasi Offline',
                           style: theme.textTheme.titleMedium,
                         ),
                       ),
                       FilledButton.icon(
                         key: const Key('syncNowButton'),
-                        onPressed: syncState.syncing ? null : () => _syncNow(context, ref),
+                        onPressed: syncState.syncing
+                            ? null
+                            : () => _syncNow(context, ref),
                         icon: const Icon(Icons.sync),
                         label: const Text('Sinkron'),
                       ),
@@ -115,7 +125,10 @@ class OrdersScreen extends ConsumerWidget {
                     const SizedBox(height: 6),
                     Text(
                       syncState.lastError!,
-                      style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                      style: TextStyle(
+                        color: Colors.red.shade700,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ],
@@ -126,7 +139,9 @@ class OrdersScreen extends ConsumerWidget {
             loading: () => const SizedBox.shrink(),
             error: (error, _) => const SizedBox.shrink(),
             data: (entries) {
-              final pending = entries.where((e) => e.status != 'synced').toList();
+              final pending = entries
+                  .where((e) => e.status != 'synced')
+                  .toList();
               if (pending.isEmpty) return const SizedBox.shrink();
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -135,7 +150,9 @@ class OrdersScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                     child: Text(
                       'Antrean Sinkronisasi (${pending.length})',
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   for (final entry in pending) _OutboxTile(entry: entry),
@@ -147,7 +164,9 @@ class OrdersScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text(
               'Order Saya',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           ordersAsync.when(
@@ -163,7 +182,8 @@ class OrdersScreen extends ConsumerWidget {
               children: [
                 if (result.fromCache)
                   InfoBanner(
-                    text: 'Menampilkan cache — sinkron terakhir ${formatDateTime(result.syncedAt)}',
+                    text:
+                        'Menampilkan cache — sinkron terakhir ${formatDateTime(result.syncedAt)}',
                     icon: Icons.cloud_off_outlined,
                   ),
                 if (result.orders.isEmpty)
@@ -191,8 +211,8 @@ class _OrderTile extends StatelessWidget {
     final statusColor = order.isClosed
         ? Colors.blueGrey
         : order.isDraft
-            ? Colors.orange
-            : Colors.green;
+        ? Colors.orange
+        : Colors.green;
     return Card(
       child: ListTile(
         onTap: () => context.push('/order/${Uri.encodeComponent(order.name)}'),
@@ -202,8 +222,8 @@ class _OrderTile extends StatelessWidget {
             order.isClosed
                 ? Icons.lock_outline
                 : order.isDraft
-                    ? Icons.edit_note
-                    : Icons.receipt_long_outlined,
+                ? Icons.edit_note
+                : Icons.receipt_long_outlined,
             color: statusColor,
           ),
         ),
@@ -290,15 +310,12 @@ class _OutboxTile extends ConsumerWidget {
           children: [
             Row(
               children: [
-                Icon(
-                  switch (entry.status) {
-                    'conflict' => Icons.compare_arrows,
-                    'failed' => Icons.error_outline,
-                    'review' => Icons.warning_amber_rounded,
-                    _ => Icons.schedule_send,
-                  },
-                  color: color,
-                ),
+                Icon(switch (entry.status) {
+                  'conflict' => Icons.compare_arrows,
+                  'failed' => Icons.error_outline,
+                  'review' => Icons.warning_amber_rounded,
+                  _ => Icons.schedule_send,
+                }, color: color),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -313,7 +330,8 @@ class _OutboxTile extends ConsumerWidget {
             Text(
               [
                 'Percobaan: ${entry.attempts}',
-                if (entry.serverName != null) 'Order server: ${entry.serverName}',
+                if (entry.serverName != null)
+                  'Order server: ${entry.serverName}',
                 if (entry.nextAttemptAt != null)
                   'Coba lagi: ${formatDateTime(entry.nextAttemptAt)}',
               ].join(' • '),
@@ -333,7 +351,36 @@ class _OutboxTile extends ConsumerWidget {
               children: [
                 if (entry.status == 'conflict') ...[
                   FilledButton.tonal(
-                    onPressed: () => controller.resolveConflict(entry.opUuid),
+                    key: Key('useServerData-${entry.opUuid}'),
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (dialogContext) => AlertDialog(
+                          title: const Text('Gunakan Data Server?'),
+                          content: const Text(
+                            'Perubahan lokal pada antrean ini akan dibuang dan '
+                            'diganti dengan data yang tersimpan di server. '
+                            'Tindakan ini tidak dapat dibatalkan.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(false),
+                              child: const Text('Batal'),
+                            ),
+                            FilledButton(
+                              key: const Key('confirmUseServerDataButton'),
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(true),
+                              child: const Text('Gunakan Data Server'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true && context.mounted) {
+                        await controller.resolveConflict(entry.opUuid);
+                      }
+                    },
                     child: const Text('Gunakan Data Server'),
                   ),
                   if (entry.serverName != null)
@@ -360,11 +407,13 @@ class _OutboxTile extends ConsumerWidget {
                         ),
                         actions: [
                           TextButton(
-                            onPressed: () => Navigator.of(dialogContext).pop(false),
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(false),
                             child: const Text('Batal'),
                           ),
                           FilledButton(
-                            onPressed: () => Navigator.of(dialogContext).pop(true),
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(true),
                             child: const Text('Buang'),
                           ),
                         ],

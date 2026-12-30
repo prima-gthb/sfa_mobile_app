@@ -6,6 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/oauth_service.dart';
 import '../../core/auth/pkce.dart';
 import '../../core/config/app_config.dart';
+import '../../core/db/app_database.dart';
+import '../../core/db/owner_scope.dart';
 import '../../core/models/sfa_config.dart';
 import '../../core/models/user_profile.dart';
 import '../../core/network/api_client.dart';
@@ -42,11 +44,12 @@ final oauthServiceProvider = Provider<OAuthService>((ref) => OAuthService());
 
 final externalBrowserLauncherProvider =
     Provider<Future<bool> Function(Uri uri)>((ref) {
-  return (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
-});
+      return (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+    });
 
-final authControllerProvider =
-    NotifierProvider<AuthController, AuthState>(AuthController.new);
+final authControllerProvider = NotifierProvider<AuthController, AuthState>(
+  AuthController.new,
+);
 
 class AuthController extends Notifier<AuthState> {
   PkcePair? _pendingPkce;
@@ -54,14 +57,16 @@ class AuthController extends Notifier<AuthState> {
 
   @override
   AuthState build() => const AuthState(
-        status: AuthStatus.bootstrapping,
-        serverUrl: AppConfig.defaultServerUrl,
-      );
+    status: AuthStatus.bootstrapping,
+    serverUrl: AppConfig.defaultServerUrl,
+  );
 
   Future<void> bootstrap() async {
     final store = ref.read(sessionStoreProvider);
     final savedUrl = await store.read(AppConfig.keyServerUrl);
-    final serverUrl = normalizeServerUrl(savedUrl ?? AppConfig.defaultServerUrl);
+    final serverUrl = normalizeServerUrl(
+      savedUrl ?? AppConfig.defaultServerUrl,
+    );
     final accessToken = await store.read(AppConfig.keyAccessToken);
     final refreshToken = await store.read(AppConfig.keyRefreshToken);
 
@@ -111,7 +116,9 @@ class AuthController extends Notifier<AuthState> {
       serverUrl: serverUrl,
       busy: true,
     );
-    await ref.read(sessionStoreProvider).write(AppConfig.keyServerUrl, serverUrl);
+    await ref
+        .read(sessionStoreProvider)
+        .write(AppConfig.keyServerUrl, serverUrl);
 
     final pingClient = ApiClient(
       serverUrl: serverUrl,
@@ -175,7 +182,9 @@ class AuthController extends Notifier<AuthState> {
         serverUrl: serverUrl,
         busy: true,
       );
-      final tokens = await ref.read(oauthServiceProvider).exchangeCode(
+      final tokens = await ref
+          .read(oauthServiceProvider)
+          .exchangeCode(
             serverUrl: serverUrl,
             code: result.code,
             codeVerifier: pending.verifier,
@@ -202,14 +211,14 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<bool> refreshTokens() async {
-    final refreshToken = state.tokens?.refreshToken ??
+    final refreshToken =
+        state.tokens?.refreshToken ??
         await ref.read(sessionStoreProvider).read(AppConfig.keyRefreshToken);
     if (refreshToken == null || refreshToken.isEmpty) return false;
     try {
-      final newTokens = await ref.read(oauthServiceProvider).refresh(
-            serverUrl: state.serverUrl,
-            refreshToken: refreshToken,
-          );
+      final newTokens = await ref
+          .read(oauthServiceProvider)
+          .refresh(serverUrl: state.serverUrl, refreshToken: refreshToken);
       final merged = OAuthTokens(
         accessToken: newTokens.accessToken,
         refreshToken: newTokens.refreshToken ?? refreshToken,
@@ -249,16 +258,35 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<void> logout() async {
+  Future<bool> logout() async {
+    final owner = _ownerForState();
+    final db = ref.read(appDatabaseProvider);
+    if (owner != null) {
+      final active = await db.activeOutboxCount(owner);
+      if (active > 0) return false;
+    }
     final token = state.tokens?.accessToken;
     final serverUrl = state.serverUrl;
     if (token != null && token.isNotEmpty) {
-      await ref.read(oauthServiceProvider).revoke(serverUrl: serverUrl, token: token);
+      await ref
+          .read(oauthServiceProvider)
+          .revoke(serverUrl: serverUrl, token: token);
     }
     _pendingPkce = null;
     _pendingServerUrl = null;
+    if (owner != null) {
+      await db.clearOwnerData(owner);
+    }
     await _clearSession(serverUrl: serverUrl);
     state = AuthState(status: AuthStatus.loggedOut, serverUrl: serverUrl);
+    return true;
+  }
+
+  OwnerScope? _ownerForState() {
+    final user = state.profile?.user.trim() ?? '';
+    final server = state.serverUrl.trim();
+    if (user.isEmpty || server.isEmpty) return null;
+    return OwnerScope(server: server, user: user);
   }
 
   void forceLogout() {
@@ -287,11 +315,11 @@ class AuthController extends Notifier<AuthState> {
   }
 
   ApiClient _clientForSession() => ApiClient(
-        serverUrl: state.serverUrl,
-        tokenReader: () async => state.tokens?.accessToken,
-        tokenRefresher: refreshTokens,
-        onUnauthorized: forceLogout,
-      );
+    serverUrl: state.serverUrl,
+    tokenReader: () async => state.tokens?.accessToken,
+    tokenRefresher: refreshTokens,
+    onUnauthorized: forceLogout,
+  );
 
   Future<void> _loadProfile() async {
     final tokens = state.tokens;
@@ -301,6 +329,13 @@ class AuthController extends Notifier<AuthState> {
     final api = SfaApi(_clientForSession());
     final profile = await api.fetchMe();
     final config = await api.fetchConfig();
+    final owner = OwnerScope(
+      server: state.serverUrl.trim(),
+      user: profile.user.trim(),
+    );
+    if (owner.isValid) {
+      await ref.read(appDatabaseProvider).claimLegacyOwner(owner);
+    }
     state = AuthState(
       status: AuthStatus.loggedIn,
       serverUrl: state.serverUrl,

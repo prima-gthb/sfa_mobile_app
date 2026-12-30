@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config_providers.dart';
+import '../../core/db/app_database.dart';
+import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import '../sync/sync_controller.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -32,14 +35,13 @@ class ProfileScreen extends ConsumerWidget {
         Center(
           child: Text(
             profile?.fullName ?? '-',
-            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         Center(
-          child: Text(
-            profile?.user ?? '-',
-            style: theme.textTheme.bodySmall,
-          ),
+          child: Text(profile?.user ?? '-', style: theme.textTheme.bodySmall),
         ),
         if (profile?.email != null)
           Center(
@@ -62,8 +64,10 @@ class ProfileScreen extends ConsumerWidget {
               _row(
                 'Employee',
                 [
-                  if (profile?.employeeNameDisplay != null) profile!.employeeNameDisplay!,
-                  if (profile?.employeeName != null) '(${profile!.employeeName})',
+                  if (profile?.employeeNameDisplay != null)
+                    profile!.employeeNameDisplay!,
+                  if (profile?.employeeName != null)
+                    '(${profile!.employeeName})',
                 ].join(' '),
               ),
               _row('Sales Person', profile?.salesPerson ?? '-'),
@@ -101,11 +105,15 @@ class ProfileScreen extends ConsumerWidget {
                   onPressed: auth.busy
                       ? null
                       : () async {
-                          await ref.read(authControllerProvider.notifier).reloadProfile();
+                          await ref
+                              .read(authControllerProvider.notifier)
+                              .reloadProfile();
                           if (!context.mounted) return;
                           if (ref.read(authControllerProvider).error == null) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Profil diperbarui.')),
+                              const SnackBar(
+                                content: Text('Profil diperbarui.'),
+                              ),
                             );
                           }
                         },
@@ -117,7 +125,7 @@ class ProfileScreen extends ConsumerWidget {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.tonalIcon(
-                  onPressed: () => _confirmLogout(context, ref),
+                  onPressed: () => _handleLogout(context, ref),
                   icon: const Icon(Icons.logout),
                   label: const Text('Keluar'),
                 ),
@@ -130,7 +138,11 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return '?';
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
@@ -147,12 +159,70 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _handleLogout(BuildContext context, WidgetRef ref) async {
+    final owner = ref.read(currentOwnerProvider);
+    final db = ref.read(appDatabaseProvider);
+    final active = owner == null ? 0 : await db.activeOutboxCount(owner);
+    if (!context.mounted) return;
+    if (active > 0) {
+      final runSync = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Masih ada antrean sinkron'),
+          content: Text(
+            'Terdapat $active data yang belum tersinkron ke server. '
+            'Sinkronkan terlebih dahulu sebelum keluar agar data tidak hilang.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              key: const Key('logoutSyncNowButton'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Sinkron sekarang'),
+            ),
+          ],
+        ),
+      );
+      if (runSync != true) return;
+      await ref.read(syncControllerProvider.notifier).syncNow();
+      final remaining = owner == null ? 0 : await db.activeOutboxCount(owner);
+      if (!context.mounted) return;
+      if (remaining > 0) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Sinkron belum selesai'),
+            content: Text(
+              'Masih ada $remaining antrean. Periksa tab Order, selesaikan konflik '
+              'atau kegagalan, lalu coba keluar lagi.',
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Mengerti'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      if (!context.mounted) return;
+    }
+    await _confirmLogout(context, ref);
+  }
+
   Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Keluar dari aplikasi?'),
-        content: const Text('Anda perlu login kembali untuk menggunakan aplikasi.'),
+        content: const Text(
+          'Cache data lokal akan dihapus setelah antrean kosong. '
+          'Anda perlu login kembali untuk menggunakan aplikasi.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -165,9 +235,16 @@ class ProfileScreen extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed == true) {
-      await ref.read(authControllerProvider.notifier).logout();
+    if (confirmed != true || !context.mounted) return;
+    final loggedOut = await ref.read(authControllerProvider.notifier).logout();
+    if (!loggedOut && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Masih ada antrean sinkron. Sinkronkan atau selesaikan antrean sebelum keluar.',
+          ),
+        ),
+      );
     }
   }
 }
-

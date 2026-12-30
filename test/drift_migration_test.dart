@@ -4,9 +4,12 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sfa_mobile/core/db/app_database.dart';
+import 'package:sfa_mobile/core/db/owner_scope.dart';
+
+import 'support/test_owner.dart';
 
 void main() {
-  test('migrasi schema v2 ke v3 menambah disabled tanpa menghapus outbox', () async {
+  test('migrasi schema v2 ke v4 menambah disabled dan pemilik tanpa menghapus outbox', () async {
     final tempDir = await Directory.systemTemp.createTemp('sfa_migration_');
     addTearDown(() async {
       if (tempDir.existsSync()) await tempDir.delete(recursive: true);
@@ -85,17 +88,152 @@ void main() {
     );
     addTearDown(db.close);
 
-    final catalog = await db.getCachedCatalogItems();
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
+    // Baris lama belum berpemilik sampai diklaim oleh pemilik pertama yang login.
+    expect(await db.getCachedCatalogItems(owner: testOwner), isEmpty);
+    expect(await db.getOutboxEntries(owner: testOwner), isEmpty);
+
+    await db.claimLegacyOwner(testOwner);
+
+    final catalog = await db.getCachedCatalogItems(owner: testOwner);
     expect(catalog.single.itemCode, 'A1');
     expect(catalog.single.itemName, 'Kopi Bubuk');
     expect(catalog.single.disabled, isFalse);
-    expect(await db.getKv(catalogFullRefreshPendingKey), '1');
+    expect(await db.getKv(catalogFullRefreshPendingKey, owner: testOwner), '1');
 
-    final outbox = await db.getOutboxEntries();
+    final outbox = await db.getOutboxEntries(owner: testOwner);
     expect(outbox.single.opUuid, 'uid-1');
     expect(outbox.single.opType, 'sales_order');
     expect(outbox.single.status, 'pending');
     expect(outbox.single.payloadJson, contains('"item_code":"A1"'));
+    expect(outbox.single.ownerServer, testOwner.server);
+    expect(outbox.single.ownerUser, testOwner.user);
   });
+
+  test(
+    'migrasi schema v3 ke v4 mempertahankan outbox dan cache per pemilik',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'sfa_migration_v3_',
+      );
+      addTearDown(() async {
+        if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+      });
+      final file = File(p.join(tempDir.path, 'sfa_mobile.sqlite'));
+      final db = AppDatabase(
+        NativeDatabase(
+          file,
+          setup: (raw) {
+            raw.execute('''
+            CREATE TABLE cached_orders (
+              name TEXT NOT NULL PRIMARY KEY,
+              uuid TEXT NULL,
+              customer TEXT NULL,
+              customer_name TEXT NULL,
+              status TEXT NULL,
+              workflow_state TEXT NULL,
+              docstatus INTEGER NOT NULL,
+              grand_total REAL NOT NULL,
+              transaction_date INTEGER NULL,
+              payload_json TEXT NOT NULL,
+              synced_at INTEGER NOT NULL
+            )
+          ''');
+            raw.execute('''
+            CREATE TABLE kv_entries (
+              key TEXT NOT NULL PRIMARY KEY,
+              value TEXT NOT NULL,
+              updated_at INTEGER NOT NULL
+            )
+          ''');
+            raw.execute('''
+            CREATE TABLE sync_outbox_entries (
+              op_uuid TEXT NOT NULL PRIMARY KEY,
+              op_type TEXT NOT NULL,
+              payload_json TEXT NOT NULL,
+              status TEXT NOT NULL,
+              attempts INTEGER NOT NULL,
+              last_error TEXT NULL,
+              server_name TEXT NULL,
+              conflict_json TEXT NULL,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL,
+              next_attempt_at INTEGER NULL,
+              photo_bytes BLOB NULL,
+              attachment_name TEXT NULL,
+              uploaded_photo_url TEXT NULL
+            )
+          ''');
+            raw.execute('''
+            INSERT INTO cached_orders (
+              name, uuid, customer, customer_name, status, workflow_state,
+              docstatus, grand_total, transaction_date, payload_json, synced_at
+            ) VALUES (
+              'SAL-ORD-0001', 'uid-1', 'CUST-1', 'Toko', 'Draft', NULL,
+              0, 10000, 1735689600, '{"name":"SAL-ORD-0001"}', 1735689600
+            )
+          ''');
+            raw.execute('''
+            INSERT INTO kv_entries (key, value, updated_at)
+            VALUES ('sync_masters_at', '2026-01-01T00:00:00.000Z', 1735689600)
+          ''');
+            raw.execute('''
+            CREATE TABLE cached_stock_snapshots (
+              item_code TEXT NOT NULL,
+              warehouse TEXT NOT NULL,
+              actual_qty REAL NOT NULL,
+              reserved_qty REAL NOT NULL,
+              available_qty REAL NOT NULL,
+              projected_qty REAL NOT NULL,
+              synced_at INTEGER NOT NULL,
+              PRIMARY KEY (item_code, warehouse)
+            )
+          ''');
+            raw.execute('''
+            INSERT INTO cached_stock_snapshots (
+              item_code, warehouse, actual_qty, reserved_qty, available_qty,
+              projected_qty, synced_at
+            ) VALUES ('A1', 'WH-A', 5, 1, 4, 4, 1735689600)
+          ''');
+            raw.execute('''
+            INSERT INTO sync_outbox_entries (
+              op_uuid, op_type, payload_json, status, attempts,
+              last_error, server_name, conflict_json, created_at, updated_at,
+              next_attempt_at, photo_bytes, attachment_name, uploaded_photo_url
+            ) VALUES (
+              'uid-1', 'sales_order', '{"uuid":"uid-1"}',
+              'pending', 1, 'offline', NULL, NULL, 1735689600, 1735689600,
+              NULL, NULL, NULL, NULL
+            )
+          ''');
+            raw.execute('PRAGMA user_version = 3');
+          },
+        ),
+      );
+      addTearDown(db.close);
+
+      expect(db.schemaVersion, 4);
+      await db.claimLegacyOwner(testOwner);
+
+      final outbox = await db.getOutboxEntries(owner: testOwner);
+      expect(outbox, hasLength(1));
+      expect(outbox.single.opUuid, 'uid-1');
+      expect(outbox.single.attempts, 1);
+      expect(outbox.single.lastError, 'offline');
+      expect(await db.getKv('sync_masters_at', owner: testOwner), isNotNull);
+      expect(await db.getCachedOrders(owner: testOwner), hasLength(1));
+      final snapshots = await db.getCachedStockSnapshots(owner: testOwner);
+      expect(snapshots.single.itemCode, 'A1');
+      expect(snapshots.single.warehouse, 'WH-A');
+      expect(snapshots.single.availableQty, 4);
+
+      const otherOwner = OwnerScope(
+        server: 'https://other.test',
+        user: 'other@example.test',
+      );
+      expect(await db.getOutboxEntries(owner: otherOwner), isEmpty);
+      await db.clearOwnerData(otherOwner);
+      expect(await db.getOutboxEntries(owner: testOwner), hasLength(1));
+    },
+  );
 }

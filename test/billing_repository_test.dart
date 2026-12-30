@@ -8,6 +8,7 @@ import 'package:sfa_mobile/core/network/api_exception.dart';
 import 'package:sfa_mobile/core/network/sfa_api.dart';
 import 'package:sfa_mobile/features/billing/billing_repository.dart';
 import 'package:sfa_mobile/features/sync/sync_repository.dart';
+import 'support/test_owner.dart';
 
 class _FakeSfaApi extends SfaApi {
   _FakeSfaApi()
@@ -119,21 +120,21 @@ void main() {
       status: 'success',
       payment: PaymentEntryDraft.fromJson(_paymentJson('ACC-PAY-1')),
     );
-    final repo = BillingRepository(api, SyncRepository(api, db));
+    final repo = BillingRepository(api, SyncRepository(api, db, testOwner));
 
     final outcome = await repo.createDraft(_payload('uid-online'));
 
     expect(outcome.isSynced, isTrue);
     expect(outcome.payment?.name, 'ACC-PAY-1');
     expect(api.lastCreatePayload?['sales_invoice'], 'ACC-SINV-1');
-    expect(await db.getOutboxEntries(), isEmpty);
+    expect(await db.getOutboxEntries(owner: testOwner), isEmpty);
   });
 
   test('createDraft offline masuk outbox dan sinkron ulang tanpa duplikat', () async {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
     final repo = BillingRepository(api, syncRepo);
     api.createError = const ApiException(
       message: 'Tidak dapat terhubung ke server.',
@@ -147,7 +148,7 @@ void main() {
     final outcome = await repo.createDraft(_payload('uid-offline'));
     expect(outcome.isPending, isTrue);
 
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries, hasLength(1));
     expect(entries.single.opType, 'payment_entry_draft');
     expect(entries.single.status, 'pending');
@@ -155,7 +156,7 @@ void main() {
     // Ulangi dengan uuid sama saat offline tidak menggandakan outbox.
     final again = await repo.createDraft(_payload('uid-offline'));
     expect(again.isPending, isTrue);
-    expect(await db.getOutboxEntries(), hasLength(1));
+    expect(await db.getOutboxEntries(owner: testOwner), hasLength(1));
 
     // Koneksi pulih: push mengirim payload dan menandai synced.
     api.pushError = null;
@@ -172,11 +173,10 @@ void main() {
               ),
           ],
         );
-    final pendingEntries = await db.getOutboxEntries();
+    final pendingEntries = await db.getOutboxEntries(owner: testOwner);
     await db.updateOutboxEntry(
       pendingEntries.single.opUuid,
-      nextAttemptAt: const Value(null),
-    );
+      nextAttemptAt: const Value(null), owner: testOwner, );
     final report = await syncRepo.pushOutbox();
     expect(report.entriesProcessed, 1);
     expect(api.lastPushOperations!.single['type'], 'payment_entry_draft');
@@ -185,10 +185,10 @@ void main() {
     expect(payload['sales_invoice'], 'ACC-SINV-1');
     expect(payload['mode_of_payment'], 'Cash');
 
-    final synced = await db.getOutboxEntries();
+    final synced = await db.getOutboxEntries(owner: testOwner);
     expect(synced.single.status, 'synced');
     expect(synced.single.serverName, 'ACC-PAY-2');
-    expect(await db.outboxCount(statuses: const ['pending']), 0);
+    expect(await db.outboxCount(statuses: const ['pending'], owner: testOwner, ), 0);
     expect(api.logs.single['status'], 'Success');
 
     // Push berikutnya tidak mengirim ulang.
@@ -200,7 +200,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
     final repo = BillingRepository(api, syncRepo);
     api.createError = const ApiException(
       message: 'offline',
@@ -225,7 +225,7 @@ void main() {
 
     expect(outcome.isConflict, isTrue);
     expect(outcome.payment?.name, 'ACC-PAY-9');
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.status, 'conflict');
     expect(entries.single.conflictJson, isNotNull);
   });
@@ -237,7 +237,7 @@ void main() {
     api.listResult = PaymentDraftListResult(
       payments: [PaymentEntryDraft.fromJson(_paymentJson('ACC-PAY-1'))],
     );
-    final repo = BillingRepository(api, SyncRepository(api, db));
+    final repo = BillingRepository(api, SyncRepository(api, db, testOwner));
 
     final submitted = await repo.submitPayment(name: 'ACC-PAY-1');
     expect(submitted.isSynced, isTrue);

@@ -8,6 +8,7 @@ import 'package:sfa_mobile/core/network/sfa_api.dart';
 import 'package:sfa_mobile/core/theme/app_theme.dart';
 import 'package:sfa_mobile/features/stock/stock_repository.dart';
 import 'package:sfa_mobile/features/stock/stock_search_screen.dart';
+import 'support/test_owner.dart';
 
 class _DummyApi extends SfaApi {
   _DummyApi()
@@ -21,7 +22,7 @@ class _DummyApi extends SfaApi {
 
 class _RecordingStockRepository extends StockRepository {
   _RecordingStockRepository(this._items, AppDatabase db)
-      : super(_DummyApi(), db);
+      : super(_DummyApi(), db, testOwner);
 
   final List<StockItem> _items;
   bool? lastActiveOnly;

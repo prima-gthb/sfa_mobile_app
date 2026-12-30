@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/db/app_database.dart';
+import '../../core/db/owner_scope.dart';
 import '../../core/models/credit.dart';
 import '../../core/models/sales_order.dart';
 import '../../core/network/api_exception.dart';
@@ -36,7 +37,11 @@ class OrderDetailOutcome {
 }
 
 class OrderSaveOutcome {
-  const OrderSaveOutcome({required this.status, this.orderResult, this.message});
+  const OrderSaveOutcome({
+    required this.status,
+    this.orderResult,
+    this.message,
+  });
 
   final String status;
   final OrderResult? orderResult;
@@ -48,11 +53,12 @@ class OrderSaveOutcome {
 }
 
 class OrderRepository {
-  OrderRepository(this._api, this._db, this._syncRepository);
+  OrderRepository(this._api, this._db, this._syncRepository, this._owner);
 
   final SfaApi _api;
   final AppDatabase _db;
   final SyncRepository _syncRepository;
+  final OwnerScope? _owner;
 
   Future<OrderSaveOutcome> saveDraft(
     Map<String, dynamic> payload, {
@@ -86,8 +92,9 @@ class OrderRepository {
     try {
       final result = await _api.updateOrderDraft(payload);
       final order = result.result?.order;
-      if (order != null && order.name.isNotEmpty) {
-        await _db.cacheOrders([order]);
+      final owner = _owner;
+      if (order != null && order.name.isNotEmpty && owner != null) {
+        await _db.cacheOrders([order], owner: owner);
       }
       return OrderSaveOutcome(
         status: result.status,
@@ -141,7 +148,10 @@ class OrderRepository {
     if (report.networkError != null) {
       return OrderSaveOutcome(status: 'pending', message: report.networkError);
     }
-    final entries = await _db.getOutboxEntries();
+    final owner = _owner;
+    final entries = owner == null
+        ? const <SyncOutboxEntry>[]
+        : await _db.getOutboxEntries(owner: owner);
     final entry = entries.where((e) => e.opUuid == opUuid).firstOrNull;
     if (entry == null) {
       return const OrderSaveOutcome(
@@ -150,9 +160,9 @@ class OrderRepository {
       );
     }
     if (entry.status == 'synced') {
-      final cached = entry.serverName == null
+      final cached = entry.serverName == null || owner == null
           ? null
-          : await _db.getCachedOrder(entry.serverName!);
+          : await _db.getCachedOrder(entry.serverName!, owner: owner);
       return OrderSaveOutcome(
         status: 'success',
         orderResult: cached == null ? null : OrderResult(order: cached),
@@ -180,12 +190,16 @@ class OrderRepository {
   }
 
   Future<OrdersResult> listOrders({String? status, String? customer}) async {
+    final owner = _owner;
     try {
       final orders = await _api.listOrders(status: status, customer: customer);
-      await _db.cacheOrders(orders);
+      if (owner != null) {
+        await _db.cacheOrders(orders, owner: owner);
+      }
       return OrdersResult(orders: orders, syncedAt: DateTime.now());
     } on ApiException {
-      var cached = await _db.getCachedOrders();
+      if (owner == null) rethrow;
+      var cached = await _db.getCachedOrders(owner: owner);
       if (status != null && status.isNotEmpty) {
         cached = cached.where((o) => o.status == status).toList();
       }
@@ -195,7 +209,7 @@ class OrderRepository {
       if (cached.isNotEmpty) {
         return OrdersResult(
           orders: cached,
-          syncedAt: await _db.ordersSyncedAt(),
+          syncedAt: await _db.ordersSyncedAt(owner: owner),
           fromCache: true,
         );
       }
@@ -204,26 +218,29 @@ class OrderRepository {
   }
 
   Future<OrderDetailOutcome> detail(String name) async {
+    final owner = _owner;
     try {
       final result = await _api.orderDetail(name);
-      if (result.order.name.isNotEmpty) {
-        await _db.cacheOrders([result.order]);
+      if (result.order.name.isNotEmpty && owner != null) {
+        await _db.cacheOrders([result.order], owner: owner);
       }
       return OrderDetailOutcome(result: result);
     } on ApiException {
-      final cached = await _db.getCachedOrder(name);
+      if (owner == null) rethrow;
+      final cached = await _db.getCachedOrder(name, owner: owner);
       if (cached != null) {
         return OrderDetailOutcome(
           result: OrderResult(order: cached),
           fromCache: true,
-          syncedAt: await _db.ordersSyncedAt(),
+          syncedAt: await _db.ordersSyncedAt(owner: owner),
         );
       }
       rethrow;
     }
   }
 
-  Future<CreditStatus> creditStatus(String customer) => _api.creditStatus(customer);
+  Future<CreditStatus> creditStatus(String customer) =>
+      _api.creditStatus(customer);
 }
 
 final orderRepositoryProvider = Provider<OrderRepository>(
@@ -231,5 +248,6 @@ final orderRepositoryProvider = Provider<OrderRepository>(
     ref.watch(sfaApiProvider),
     ref.watch(appDatabaseProvider),
     ref.watch(syncRepositoryProvider),
+    ref.watch(currentOwnerProvider),
   ),
 );

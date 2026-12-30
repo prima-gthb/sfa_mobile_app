@@ -9,6 +9,7 @@ import 'package:sfa_mobile/core/network/api_exception.dart';
 import 'package:sfa_mobile/core/network/sfa_api.dart';
 import 'package:sfa_mobile/features/canvass/canvass_repository.dart';
 import 'package:sfa_mobile/features/sync/sync_repository.dart';
+import 'support/test_owner.dart';
 
 class _FakeSfaApi extends SfaApi {
   _FakeSfaApi()
@@ -164,7 +165,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final repo = CanvassRepository(api, SyncRepository(api, db));
+    final repo = CanvassRepository(api, SyncRepository(api, db, testOwner));
 
     final result = await repo.createInvoice({
       'uuid': 'uid-inv-online',
@@ -178,14 +179,14 @@ void main() {
     expect(result.isSuccess, isTrue);
     expect(result.invoice?.name, 'ACC-SINV-1');
     expect(api.lastPayload?['session'], 'CS-1');
-    expect(await db.getOutboxEntries(), isEmpty);
+    expect(await db.getOutboxEntries(owner: testOwner), isEmpty);
   });
 
   test('createInvoice offline masuk outbox dan sinkron ulang tanpa duplikat', () async {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
     final repo = CanvassRepository(api, syncRepo);
     api.invoiceError = const ApiException(
       message: 'offline',
@@ -205,7 +206,7 @@ void main() {
       ],
     });
     expect(pending.status, 'pending');
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.opType, 'canvass_invoice');
     expect(entries.single.status, 'pending');
 
@@ -218,7 +219,7 @@ void main() {
       ],
     });
     expect(again.status, 'pending');
-    expect(await db.getOutboxEntries(), hasLength(1));
+    expect(await db.getOutboxEntries(owner: testOwner), hasLength(1));
 
     api.pushError = null;
     api.pushHandler = (ops) => SyncPushResult(
@@ -244,15 +245,14 @@ void main() {
         );
     await db.updateOutboxEntry(
       entries.single.opUuid,
-      nextAttemptAt: const Value(null),
-    );
+      nextAttemptAt: const Value(null), owner: testOwner, );
     final report = await syncRepo.pushOutbox();
     expect(report.entriesProcessed, 1);
     expect(api.lastPushOperations!.single['type'], 'canvass_invoice');
     final payload = api.lastPushOperations!.single['payload'] as Map<String, dynamic>;
     expect(payload['uuid'], 'uid-inv-offline');
     expect(payload['session'], 'CS-1');
-    final synced = await db.getOutboxEntries();
+    final synced = await db.getOutboxEntries(owner: testOwner);
     expect(synced.single.status, 'synced');
     expect(synced.single.serverName, 'ACC-SINV-9');
   });
@@ -261,7 +261,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
     final repo = CanvassRepository(api, syncRepo);
 
     final returnResult = await repo.createReturn({
@@ -312,7 +312,7 @@ void main() {
     });
     expect(conflict.isConflict, isTrue);
     expect(conflict.payment?.name, 'ACC-PAY-9');
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.where((e) => e.opType == 'canvass_payment').single.status, 'conflict');
   });
 
@@ -320,7 +320,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final repo = CanvassRepository(api, SyncRepository(api, db));
+    final repo = CanvassRepository(api, SyncRepository(api, db, testOwner));
 
     final opened = await repo.openSession({
       'uuid': 'uid-session',

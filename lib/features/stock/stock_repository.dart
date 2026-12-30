@@ -1,16 +1,26 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/db/app_database.dart';
+import '../../core/db/owner_scope.dart';
 import '../../core/models/stock.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/sfa_api.dart';
 import '../../core/providers.dart';
 
 class StockRepository {
-  StockRepository(this._api, this._db);
+  StockRepository(this._api, this._db, this._owner);
 
   final SfaApi _api;
   final AppDatabase _db;
+  final OwnerScope? _owner;
+
+  OwnerScope _requireOwner() {
+    final owner = _owner;
+    if (owner == null || !owner.isValid) {
+      throw StateError('Pemilik data lokal belum tersedia.');
+    }
+    return owner;
+  }
 
   Future<StockSearchResult> search({
     String? query,
@@ -33,11 +43,15 @@ class StockRepository {
         uom: uom,
         activeOnly: activeOnly,
       );
-      await _db.cacheStockOffers(
-        customer ?? '',
-        result.items,
-        syncedAt: result.syncedAt ?? DateTime.now(),
-      );
+      final owner = _owner;
+      if (owner != null) {
+        await _db.cacheStockOffers(
+          customer ?? '',
+          result.items,
+          owner: owner,
+          syncedAt: result.syncedAt ?? DateTime.now(),
+        );
+      }
       return result;
     } on ApiException {
       final offline = await _offlineSearch(
@@ -68,14 +82,21 @@ class StockRepository {
         warehouse: warehouse,
         activeOnly: activeOnly,
       );
-      await _db.cacheStockOffers(customer ?? '', [item]);
+      final owner = _owner;
+      if (owner != null) {
+        await _db.cacheStockOffers(customer ?? '', [item], owner: owner);
+      }
       return item;
     } on ApiException {
-      final catalog = await _db.getCachedCatalogItems();
+      final owner = _requireOwner();
+      final catalog = await _db.getCachedCatalogItems(owner: owner);
       final disabledMap = {
         for (final item in catalog) item.itemCode: item.disabled,
       };
-      final offers = await _db.getCachedStockOffers(customer: customer ?? '');
+      final offers = await _db.getCachedStockOffers(
+        owner: owner,
+        customer: customer ?? '',
+      );
       for (final entry in offers.reversed) {
         if (entry.item.itemCode == itemCode) {
           return _withCatalogDisabled(entry.item, disabledMap);
@@ -83,11 +104,11 @@ class StockRepository {
       }
       final match = catalog.where((e) => e.itemCode == itemCode).toList();
       if (match.isNotEmpty) {
-        final stockMap = await _buildStockMap([itemCode]);
+        final stockMap = await _buildStockMap(owner, [itemCode]);
         return match.first.toStockItem(
           customer: customer,
           stock: stockMap[itemCode],
-          warehouses: await _db.getCachedWarehouses(),
+          warehouses: await _db.getCachedWarehouses(owner: owner),
         );
       }
       rethrow;
@@ -109,14 +130,23 @@ class StockRepository {
     String? customer,
     bool activeOnly = true,
   }) async {
+    final OwnerScope owner;
+    try {
+      owner = _requireOwner();
+    } on StateError {
+      return null;
+    }
     final hasQuery = (query != null && query.isNotEmpty);
     final hasBarcode = (barcode != null && barcode.isNotEmpty);
-    final warehouses = await _db.getCachedWarehouses();
-    final catalog = await _db.getCachedCatalogItems();
+    final warehouses = await _db.getCachedWarehouses(owner: owner);
+    final catalog = await _db.getCachedCatalogItems(owner: owner);
     final disabledMap = {
       for (final item in catalog) item.itemCode: item.disabled,
     };
-    final offers = await _db.getCachedStockOffers(customer: customer ?? '');
+    final offers = await _db.getCachedStockOffers(
+      owner: owner,
+      customer: customer ?? '',
+    );
     final matchedOffers = offers.where((entry) {
       final item = _withCatalogDisabled(entry.item, disabledMap);
       if (activeOnly && item.disabled) return false;
@@ -157,25 +187,31 @@ class StockRepository {
         fromCache: true,
       );
     }
-    final matchedCatalog = catalog.where((item) {
-      if (activeOnly && item.disabled) return false;
-      if (hasBarcode) {
-        return item.barcodeText.split(' ').any((code) => code == barcode.toLowerCase()) ||
-            item.itemCode.toLowerCase() == barcode.toLowerCase();
-      }
-      if (hasQuery) return item.matches(query);
-      return true;
-    }).take(50).toList();
+    final matchedCatalog = catalog
+        .where((item) {
+          if (activeOnly && item.disabled) return false;
+          if (hasBarcode) {
+            return item.barcodeText
+                    .split(' ')
+                    .any((code) => code == barcode.toLowerCase()) ||
+                item.itemCode.toLowerCase() == barcode.toLowerCase();
+          }
+          if (hasQuery) return item.matches(query);
+          return true;
+        })
+        .take(50)
+        .toList();
     if (matchedCatalog.isEmpty) {
       return StockSearchResult(
         items: const [],
         customer: customer,
         warehouses: warehouses,
-        syncedAt: await _db.catalogSyncedAt(),
+        syncedAt: await _db.catalogSyncedAt(owner: owner),
         fromCache: true,
       );
     }
     final stockMap = await _buildStockMap(
+      owner,
       matchedCatalog.map((e) => e.itemCode).toList(),
     );
     final items = matchedCatalog
@@ -191,14 +227,17 @@ class StockRepository {
       items: items,
       customer: customer,
       warehouses: warehouses,
-      syncedAt: await _db.catalogSyncedAt(),
+      syncedAt: await _db.catalogSyncedAt(owner: owner),
       fromCache: true,
     );
   }
 
-  Future<Map<String, StockInfo>> _buildStockMap(List<String> itemCodes) async {
-    final warehouses = await _db.getCachedWarehouses();
-    final snapshots = await _db.getCachedStockSnapshots();
+  Future<Map<String, StockInfo>> _buildStockMap(
+    OwnerScope owner,
+    List<String> itemCodes,
+  ) async {
+    final warehouses = await _db.getCachedWarehouses(owner: owner);
+    final snapshots = await _db.getCachedStockSnapshots(owner: owner);
     final result = <String, StockInfo>{};
     for (final itemCode in itemCodes) {
       final rows = <StockWarehouseRow>[];
@@ -208,7 +247,9 @@ class StockRepository {
       var totalProjected = 0.0;
       for (final warehouse in warehouses) {
         final snapshot = snapshots
-            .where((r) => r.itemCode == itemCode && r.warehouse == warehouse.name)
+            .where(
+              (r) => r.itemCode == itemCode && r.warehouse == warehouse.name,
+            )
             .toList();
         final actual = snapshot.isEmpty ? 0.0 : snapshot.first.actualQty;
         final reserved = snapshot.isEmpty ? 0.0 : snapshot.first.reservedQty;
@@ -250,5 +291,6 @@ final stockRepositoryProvider = Provider<StockRepository>(
   (ref) => StockRepository(
     ref.watch(sfaApiProvider),
     ref.watch(appDatabaseProvider),
+    ref.watch(currentOwnerProvider),
   ),
 );

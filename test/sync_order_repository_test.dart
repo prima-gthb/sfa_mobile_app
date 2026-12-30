@@ -12,6 +12,7 @@ import 'package:sfa_mobile/core/network/sfa_api.dart';
 import 'package:sfa_mobile/features/orders/order_repository.dart';
 import 'package:sfa_mobile/features/stock/stock_repository.dart';
 import 'package:sfa_mobile/features/sync/sync_repository.dart';
+import 'support/test_owner.dart';
 
 class _FakeSfaApi extends SfaApi {
   _FakeSfaApi()
@@ -160,8 +161,8 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
-    final orderRepo = OrderRepository(api, db, syncRepo);
+    final syncRepo = SyncRepository(api, db, testOwner);
+    final orderRepo = OrderRepository(api, db, syncRepo, testOwner);
     api.pushHandler = (ops) => SyncPushResult(
           total: ops.length,
           success: ops.length,
@@ -174,11 +175,11 @@ void main() {
     expect(outcome.orderResult?.order.grandTotal, 18000);
     expect(outcome.orderResult?.warnings.single.isStock, isTrue);
 
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.status, 'synced');
     expect(entries.single.serverName, 'SAL-ORD-0001');
-    expect(await db.outboxCount(statuses: const ['pending']), 0);
-    expect(await db.getCachedOrder('SAL-ORD-0001'), isNotNull);
+    expect(await db.outboxCount(statuses: const ['pending'], owner: testOwner, ), 0);
+    expect(await db.getCachedOrder('SAL-ORD-0001', owner: testOwner, ), isNotNull);
     expect(api.logs.single['status'], 'Success');
     expect(api.logs.single['total_records'], 1);
     expect(api.logs.single['success_records'], 1);
@@ -190,7 +191,7 @@ void main() {
       opUuid: 'uid-1',
     );
     expect(again, isFalse);
-    expect((await db.getOutboxEntries()).length, 1);
+    expect((await db.getOutboxEntries(owner: testOwner)).length, 1);
 
     // Push ulang tidak mengirim operasi yang sudah synced.
     final secondReport = await syncRepo.pushOutbox();
@@ -202,8 +203,8 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
-    final orderRepo = OrderRepository(api, db, syncRepo);
+    final syncRepo = SyncRepository(api, db, testOwner);
+    final orderRepo = OrderRepository(api, db, syncRepo, testOwner);
     api.pushHandler = (ops) => SyncPushResult(
           total: ops.length,
           conflict: ops.length,
@@ -234,13 +235,13 @@ void main() {
     expect(outcome.orderResult?.order.name, 'SAL-ORD-0009');
     expect(outcome.orderResult?.conflict, isTrue);
 
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.status, 'conflict');
     expect(entries.single.serverName, 'SAL-ORD-0009');
     expect(entries.single.conflictJson, contains('SAL-ORD-0009'));
 
     await syncRepo.resolveConflictWithServer('uid-2');
-    final resolved = await db.getOutboxEntries();
+    final resolved = await db.getOutboxEntries(owner: testOwner);
     expect(resolved.single.status, 'synced');
     expect(resolved.single.conflictJson, isNull);
 
@@ -250,14 +251,14 @@ void main() {
       opUuid: 'uid-3',
     );
     await syncRepo.discardEntry('uid-3');
-    expect(await db.getOutboxEntries(), hasLength(1));
+    expect(await db.getOutboxEntries(owner: testOwner), hasLength(1));
   });
 
   test('retry dengan backoff lalu failed setelah maxRetries', () async {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
     await syncRepo.enqueue(
       opType: 'sales_order',
       payload: _payload('uid-4'),
@@ -278,7 +279,7 @@ void main() {
         );
 
     await syncRepo.pushOutbox(maxRetries: 2);
-    var entries = await db.getOutboxEntries();
+    var entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.status, 'pending');
     expect(entries.single.attempts, 1);
     expect(entries.single.lastError, 'Item tidak valid');
@@ -290,15 +291,14 @@ void main() {
 
     await db.updateOutboxEntry(
       'uid-4',
-      nextAttemptAt: Value(DateTime.now().subtract(const Duration(seconds: 1))),
-    );
+      nextAttemptAt: Value(DateTime.now().subtract(const Duration(seconds: 1))), owner: testOwner, );
     await syncRepo.pushOutbox(maxRetries: 2);
-    entries = await db.getOutboxEntries();
+    entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.status, 'failed');
     expect(entries.single.attempts, 2);
 
     await syncRepo.retryEntry('uid-4');
-    entries = await db.getOutboxEntries();
+    entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.status, 'pending');
     expect(entries.single.attempts, 0);
     expect(entries.single.lastError, isNull);
@@ -309,7 +309,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
     await syncRepo.enqueue(
       opType: 'sales_order',
       payload: _payload('uid-5'),
@@ -321,7 +321,7 @@ void main() {
     );
     final report = await syncRepo.pushOutbox(maxRetries: 3);
     expect(report.networkError, 'Tidak dapat terhubung ke server.');
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.status, 'pending');
     expect(entries.single.attempts, 1);
     expect(entries.single.lastError, 'Tidak dapat terhubung ke server.');
@@ -332,7 +332,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
     final syncedAt = DateTime(2026, 2, 1, 7);
     api.pullResult = SyncPullData(
       serverTime: syncedAt,
@@ -376,19 +376,19 @@ void main() {
 
     final pulled = await syncRepo.pullMasters();
     expect(pulled.items.single.itemCode, 'A1');
-    expect((await db.getCachedCatalogItems()).single.itemName, 'Kopi Bubuk');
-    expect((await db.getCachedWarehouses()).single.name, 'WH-A');
-    expect((await db.getCachedStockSnapshots()).single.availableQty, 7);
-    expect((await db.getCachedOrders()).single.name, 'SAL-ORD-0001');
-    expect((await db.getCachedOutlets()).single.customerName, 'Toko Makmur');
-    expect(await db.getKv('sync_masters_at'), isNotNull);
+    expect((await db.getCachedCatalogItems(owner: testOwner)).single.itemName, 'Kopi Bubuk');
+    expect((await db.getCachedWarehouses(owner: testOwner)).single.name, 'WH-A');
+    expect((await db.getCachedStockSnapshots(owner: testOwner)).single.availableQty, 7);
+    expect((await db.getCachedOrders(owner: testOwner)).single.name, 'SAL-ORD-0001');
+    expect((await db.getCachedOutlets(owner: testOwner)).single.customerName, 'Toko Makmur');
+    expect(await db.getKv('sync_masters_at', owner: testOwner, ), isNotNull);
 
     // Setelah pull, mode offline dapat menampilkan katalog + stok snapshot.
     api.stockSearchError = const ApiException(
       message: 'offline',
       kind: ApiErrorKind.network,
     );
-    final stockRepo = StockRepository(api, db);
+    final stockRepo = StockRepository(api, db, testOwner);
     final offline = await stockRepo.search(query: 'kopi', customer: 'CUST-1');
     expect(offline.fromCache, isTrue);
     expect(offline.items.single.itemCode, 'A1');
@@ -400,11 +400,10 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
+    final syncRepo = SyncRepository(api, db, testOwner);
     await db.cacheCatalogItems(
-      const [CatalogItem(itemCode: 'OLD', itemName: 'Item Lama')],
-    );
-    await db.setKv(catalogFullRefreshPendingKey, '1');
+      const [CatalogItem(itemCode: 'OLD', itemName: 'Item Lama')], owner: testOwner, );
+    await db.setKv(catalogFullRefreshPendingKey, '1', owner: testOwner, );
     await syncRepo.enqueue(
       opType: 'sales_order',
       payload: _payload('uid-review'),
@@ -426,28 +425,28 @@ void main() {
     await syncRepo.pullMasters();
 
     expect(
-      (await db.getCachedCatalogItems()).map((e) => e.itemCode),
+      (await db.getCachedCatalogItems(owner: testOwner)).map((e) => e.itemCode),
       ['A1'],
     );
-    expect(await db.getKv(catalogFullRefreshPendingKey), '0');
+    expect(await db.getKv(catalogFullRefreshPendingKey, owner: testOwner, ), '0');
 
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.status, 'review');
     expect(entries.single.lastError, contains('A1'));
     expect(entries.single.payloadJson, contains('"item_code":"A1"'));
-    expect(await db.getDueOutboxEntries(DateTime.now()), isEmpty);
+    expect(await db.getDueOutboxEntries(DateTime.now(), owner: testOwner, ), isEmpty);
 
     await syncRepo.pushOutbox();
     expect(api.lastPushOperations, isNull);
-    expect(await db.getOutboxEntries(), hasLength(1));
+    expect(await db.getOutboxEntries(owner: testOwner), hasLength(1));
   });
 
   test('update draft offline masuk antrean dan list/detail fallback cache', () async {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
-    final syncRepo = SyncRepository(api, db);
-    final orderRepo = OrderRepository(api, db, syncRepo);
+    final syncRepo = SyncRepository(api, db, testOwner);
+    final orderRepo = OrderRepository(api, db, syncRepo, testOwner);
 
     api.ordersResult = const [
       SalesOrder(
@@ -513,7 +512,7 @@ void main() {
     expect(outcome.isSynced, isTrue);
     expect(outcome.orderResult?.order.grandTotal, 45000);
     expect(api.lastPushOperations?.single['type'], 'sales_order_update');
-    final entries = await db.getOutboxEntries();
+    final entries = await db.getOutboxEntries(owner: testOwner);
     expect(entries.single.opType, 'sales_order_update');
     expect(entries.single.status, 'synced');
 
