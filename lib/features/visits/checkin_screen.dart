@@ -42,7 +42,10 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
   bool _locating = false;
   bool _capturing = false;
   bool _submitting = false;
+  int _step = 0;
   String? _error;
+
+  static const _stepTitles = ['Lokasi', 'Selfie', 'Check-in'];
 
   @override
   void initState() {
@@ -259,6 +262,10 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
     final outlet = detailAsync.asData?.value.outlet;
     final distance = _distanceToOutlet(outlet?.latitude, outlet?.longitude);
     final theme = Theme.of(context);
+    final canProceedLocation = _location != null &&
+        !(_location!.isMocked && config.mockLocationAction == 'block');
+    final photoReady =
+        !config.requirePhoto || _watermarkedPhoto != null || _uploadedPhotoUrl != null;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Check-in Kunjungan')),
@@ -282,177 +289,332 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
           ),
           if (detailAsync.isLoading) const LinearProgressIndicator(),
           const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.my_location, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _location == null
-                              ? (_locating ? 'Mengambil lokasi...' : 'Lokasi belum diambil')
-                              : '${_location!.latitude.toStringAsFixed(6)}, '
-                                  '${_location!.longitude.toStringAsFixed(6)} '
-                                  '(±${_location!.accuracy.toStringAsFixed(0)} m)',
-                        ),
-                      ),
-                    ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Langkah ${_step + 1} dari 3 • ${_stepTitles[_step]}',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
                   ),
-                  if (distance != null) ...[
-                    const SizedBox(height: 6),
+                ),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(value: (_step + 1) / 3),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_step == 0) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Row(
                       children: [
-                        Icon(
-                          Icons.social_distance,
-                          size: 18,
-                          color: distance > config.maxCheckinDistanceMeters
-                              ? Colors.orange.shade800
-                              : Colors.green.shade700,
-                        ),
+                        const Icon(Icons.my_location, size: 18),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Jarak ke outlet: ${formatMeters(distance)} '
-                            '(batas ${config.maxCheckinDistanceMeters.toStringAsFixed(0)} m)',
+                            _location == null
+                                ? (_locating
+                                    ? 'Mengambil lokasi...'
+                                    : 'Lokasi belum diambil')
+                                : '${_location!.latitude.toStringAsFixed(6)}, '
+                                    '${_location!.longitude.toStringAsFixed(6)} '
+                                    '(±${_location!.accuracy.toStringAsFixed(0)} m)',
                           ),
                         ),
                       ],
                     ),
-                  ],
-                  if (distance != null && distance > config.maxCheckinDistanceMeters)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        config.allowCheckinOutsideRadius
-                            ? 'Di luar radius — kunjungan akan ditandai "Outside Radius".'
-                            : 'Di luar radius — server akan menolak check-in.',
-                        style: TextStyle(
-                          color: config.allowCheckinOutsideRadius
-                              ? Colors.orange.shade800
-                              : Colors.red.shade700,
-                          fontSize: 12,
-                        ),
+                    if (distance != null) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.social_distance,
+                            size: 18,
+                            color: distance > config.maxCheckinDistanceMeters
+                                ? Colors.orange.shade800
+                                : Colors.green.shade700,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Jarak ke outlet: ${formatMeters(distance)} '
+                              '(batas ${config.maxCheckinDistanceMeters.toStringAsFixed(0)} m)',
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  if ((_location?.isMocked ?? false))
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        config.mockLocationAction == 'block'
-                            ? 'Mock location terdeteksi — check-in akan ditolak.'
-                            : 'Mock location terdeteksi — akan dicatat sebagai pelanggaran.',
-                        style: TextStyle(color: Colors.red.shade700, fontSize: 12),
-                      ),
-                    ),
-                  if (_location != null &&
-                      _location!.accuracy > config.minGpsAccuracyMeters)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        'Akurasi GPS rendah (±${_location!.accuracy.toStringAsFixed(0)} m). '
-                        'Disarankan ≤ ${config.minGpsAccuracyMeters.toStringAsFixed(0)} m.',
-                        style: TextStyle(color: Colors.orange.shade800, fontSize: 12),
-                      ),
-                    ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _locating ? null : _refreshLocation,
-                          icon: _locating
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.gps_fixed),
-                          label: const Text('Ambil Lokasi'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: FilledButton.tonalIcon(
-                          onPressed: _capturing ? null : _captureSelfie,
-                          icon: _capturing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.camera_front_outlined),
-                          label: Text(
-                            _watermarkedPhoto == null ? 'Ambil Selfie' : 'Ganti Selfie',
+                    ],
+                    if (distance != null && distance > config.maxCheckinDistanceMeters)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          config.allowCheckinOutsideRadius
+                              ? 'Di luar radius — kunjungan akan ditandai "Outside Radius".'
+                              : 'Di luar radius — server akan menolak check-in.',
+                          style: TextStyle(
+                            color: config.allowCheckinOutsideRadius
+                                ? Colors.orange.shade800
+                                : Colors.red.shade700,
+                            fontSize: 12,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (_watermarkedPhoto != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.memory(
-                _watermarkedPhoto!,
-                height: 220,
-                width: double.infinity,
-                fit: BoxFit.cover,
-              ),
-            )
-          else
-            Container(
-              height: 140,
-              decoration: BoxDecoration(
-                border: Border.all(color: theme.dividerColor),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.camera_front_outlined, size: 36),
-                    SizedBox(height: 8),
-                    Text('Selfie bertimemark (waktu, lokasi, outlet)'),
+                    if ((_location?.isMocked ?? false))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          config.mockLocationAction == 'block'
+                              ? 'Mock location terdeteksi — check-in akan ditolak.'
+                              : 'Mock location terdeteksi — akan dicatat sebagai pelanggaran.',
+                          style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                        ),
+                      ),
+                    if (_location != null &&
+                        _location!.accuracy > config.minGpsAccuracyMeters)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Akurasi GPS rendah (±${_location!.accuracy.toStringAsFixed(0)} m). '
+                          'Disarankan ≤ ${config.minGpsAccuracyMeters.toStringAsFixed(0)} m.',
+                          style: TextStyle(color: Colors.orange.shade800, fontSize: 12),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const Key('checkinLocateButton'),
+                        onPressed: _locating ? null : _refreshLocation,
+                        icon: _locating
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.gps_fixed),
+                        label: Text(
+                          _location == null ? 'Ambil Lokasi' : 'Ambil Ulang Lokasi',
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _notes,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Catatan kunjungan (opsional)',
-              prefixIcon: Icon(Icons.notes),
-            ),
-          ),
-          if (_error != null) ...[
+            if (_error != null) _errorText(theme),
             const SizedBox(height: 12),
-            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const Key('checkinNextToSelfieButton'),
+                onPressed:
+                    canProceedLocation ? () => setState(() => _step = 1) : null,
+                icon: const Icon(Icons.arrow_forward),
+                label: const Text('Lanjut ke Selfie'),
+              ),
+            ),
           ],
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _submitting ? null : _submit,
-            icon: _submitting
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.add_location_alt),
-            label: Text(_submitting ? 'Mengirim check-in...' : 'Kirim Check-in'),
-          ),
+          if (_step == 1) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Selfie dengan timemark waktu, lokasi, dan outlet.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 10),
+                    if (_watermarkedPhoto != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.memory(
+                          _watermarkedPhoto!,
+                          height: 220,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    else
+                      Container(
+                        constraints: const BoxConstraints(minHeight: 140),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: theme.dividerColor),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.camera_front_outlined, size: 36),
+                              SizedBox(height: 8),
+                              Text(
+                                'Selfie bertimemark (waktu, lokasi, outlet)',
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key: const Key('checkinSelfieButton'),
+                        onPressed: _capturing ? null : _captureSelfie,
+                        icon: _capturing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.camera_front_outlined),
+                        label: Text(
+                          _watermarkedPhoto == null
+                              ? 'Ambil Selfie'
+                              : 'Ganti Selfie',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_error != null) _errorText(theme),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const Key('checkinNextToSubmitButton'),
+                onPressed: photoReady
+                    ? () => setState(() {
+                          _error = null;
+                          _step = 2;
+                        })
+                    : null,
+                icon: const Icon(Icons.arrow_forward),
+                label: const Text('Lanjut ke Check-in'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() {
+                  _error = null;
+                  _step = 0;
+                }),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Kembali ke Lokasi'),
+              ),
+            ),
+          ],
+          if (_step == 2) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ringkasan Check-in',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _location == null
+                          ? 'Lokasi: belum diambil'
+                          : 'Lokasi: ${_location!.latitude.toStringAsFixed(6)}, '
+                              '${_location!.longitude.toStringAsFixed(6)} '
+                              '(±${_location!.accuracy.toStringAsFixed(0)} m)',
+                    ),
+                    if (distance != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Jarak ke outlet: ${formatMeters(distance)}',
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    if (_watermarkedPhoto != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.memory(
+                          _watermarkedPhoto!,
+                          height: 180,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    else
+                      const Text('Selfie: tidak diambil'),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _notes,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Catatan kunjungan (opsional)',
+                prefixIcon: Icon(Icons.notes),
+              ),
+            ),
+            if (_error != null) _errorText(theme),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const Key('checkinSubmitButton'),
+                onPressed: _submitting ? null : _submit,
+                icon: _submitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.add_location_alt),
+                label: Text(
+                  _submitting ? 'Mengirim check-in...' : 'Kirim Check-in',
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _submitting
+                    ? null
+                    : () => setState(() {
+                          _error = null;
+                          _step = 1;
+                        }),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Kembali ke Selfie'),
+              ),
+            ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _errorText(ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
     );
   }
 }

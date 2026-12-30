@@ -11,11 +11,29 @@ class MapViewData {
     required this.outlets,
     this.userLatitude,
     this.userLongitude,
+    this.centerLatitude,
+    this.centerLongitude,
   });
 
   final List<Outlet> outlets;
   final double? userLatitude;
   final double? userLongitude;
+  final double? centerLatitude;
+  final double? centerLongitude;
+
+  LatLng? get center {
+    if (centerLatitude != null && centerLongitude != null) {
+      return LatLng(centerLatitude!, centerLongitude!);
+    }
+    if (userLatitude != null && userLongitude != null) {
+      return LatLng(userLatitude!, userLongitude!);
+    }
+    final withCoords = outlets.where((o) => o.hasCoordinates).toList();
+    if (withCoords.isNotEmpty) {
+      return LatLng(withCoords.first.latitude!, withCoords.first.longitude!);
+    }
+    return null;
+  }
 }
 
 abstract class MapService {
@@ -36,7 +54,7 @@ class _MapUnavailable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -78,9 +96,7 @@ class OsmMapService implements MapService {
       );
     }
     final withCoords = data.outlets.where((o) => o.hasCoordinates).toList();
-    final center = withCoords.isNotEmpty
-        ? LatLng(withCoords.first.latitude!, withCoords.first.longitude!)
-        : const LatLng(-2.5, 118.0);
+    final center = data.center ?? const LatLng(-2.5, 118.0);
     return Stack(
       children: [
         fm.FlutterMap(
@@ -157,9 +173,9 @@ class GoogleMapService implements MapService {
       );
     }
     final withCoords = data.outlets.where((o) => o.hasCoordinates).toList();
-    final center = withCoords.isNotEmpty
-        ? gm.LatLng(withCoords.first.latitude!, withCoords.first.longitude!)
-        : const gm.LatLng(-2.5, 118.0);
+    final center = data.center == null
+        ? const gm.LatLng(-2.5, 118.0)
+        : gm.LatLng(data.center!.latitude, data.center!.longitude);
     final markers = <gm.Marker>{
       for (final outlet in withCoords)
         gm.Marker(

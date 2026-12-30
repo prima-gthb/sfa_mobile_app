@@ -86,6 +86,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hanya produk aktif'), findsOneWidget);
+    expect(find.byKey(const Key('stockScanButton')), findsOneWidget);
     expect(repo.lastActiveOnly, isTrue);
     expect(find.text('Kopi Aktif'), findsOneWidget);
     expect(find.text('Teh Nonaktif'), findsNothing);

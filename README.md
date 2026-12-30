@@ -259,3 +259,64 @@ server `sfa_mobile` lulus** (termasuk stok/order/sync dan canvass).
 Validasi Tahap 1: `flutter analyze` bersih; **75 test Flutter lulus**; **34 test server lulus**
 pada modul terdampak — `test_canvass` (7), `test_stock_order_sync` (16, termasuk
 `test_push_rejects_missing_or_foreign_owner`), dan `test_billing_supervision` (11).
+
+## Tahap 2 (selesai) — fondasi UI, outlet, order, beranda, layar lain
+
+Dependency baru: `mobile_scanner ^7.5.1` (satu-satunya dependency scanner; scanner keyboard tetap
+didukung). Tidak ada dependency UI baru dan tidak ada perubahan API/Server pada tahap ini.
+
+### Audit sebelum perubahan (360 dp, skala 1.0 dan 1.5)
+- Outlet: `Row` berisi dua `Expanded` (tombol Terdekat + `SegmentedButton` Daftar/Peta) berpotensi
+  overflow pada 320 dp/1.5; Terdekat otomatis memindah ke Peta; daftar memakai `ListTile` biasa;
+  tidak ada keadaan kosong izin lokasi/koordinat/tile.
+- Form Order: dropdown Satuan dan Qty berbagi satu `Row` dengan `suffixIcon/prefixIcon`; estimasi
+  total berada di dalam `ListView` (tidak menempel) dan belum menampilkan jumlah item.
+- Beranda: menu masih `Wrap` tombol, mengandung item yang sama dengan navigasi bawah, urutan rute
+  belum setelah absensi.
+- Dashboard/Penagihan: `_MetricGrid` selalu 2 kolom (`(width-8)/2`); ringkasan Penagihan dua kartu
+  sejajar; item faktur memakai `ListTile.trailing` untuk nominal + status.
+- Cek-in: satu form panjang; placeholder selfie tinggi tetap 140 dp overflow pada skala 1.5.
+- Panel absensi di Beranda: `Row` loading tanpa `Expanded` overflow pada 320 dp/1.5.
+- Retur/muat stok canvass: qty berada di sisi nama barang dalam satu `Row`.
+- Antrean sinkron: pesan `lastError` mentah ditampilkan langsung.
+
+### Komponen & tema bersama
+- `core/widgets/form_controls.dart`: `QtyStepper` (bisa diketik, tombol −/+ min 48 dp), `RupiahField`
+  (format ribuan id-ID, awalan `Rp`, `parseRupiahInput` mengirim angka murni), dan `BottomActionBar`.
+- `core/widgets/common.dart`: `MetricGrid` responsif (1 kolom bila lebar < 360 dp atau skala teks
+  >= 1.5, selain itu 2 kolom; nominal memakai `FittedBox` agar tidak terpotong), `EmptyState`, dan
+  `showConfirmationDialog`.
+- `core/theme/app_theme.dart`: Material 3, target sentuh minimum 48 dp pada tombol dan padding input.
+
+### Perubahan layar
+- **Outlet** (`outlets_screen.dart`): pencarian penuh, `TabBar` Daftar | Peta selebar layar, baris
+  jumlah outlet + `FilterChip` Terdekat (tap ulang mematikan; tidak pindah tab otomatis), kartu
+  outlet (ikon, nama maks 2 baris, kode, territory/kota, jarak), peta sisa layar dengan tombol
+  `Lokasi saya` dan bottom sheet marker (nama, jarak, Detail, Check-in), keadaan kosong (tidak ada
+  outlet/koordinat, izin lokasi ditolak, URL tile belum diatur), dan layout daftar kiri–peta kanan
+  pada lebar >= 840 dp.
+- **Form Order** (`order_create_screen.dart`): Satuan di baris sendiri, `QtyStepper` di baris
+  sendiri, bar bawah menempel berisi jumlah item, estimasi total, dan tombol `Simpan Draft`.
+- **Beranda** (`home_shell.dart`): urutan absensi → rute hari ini → grid menu; grid 3 kolom di HP,
+  2 kolom bila skala teks >= 1.5, 4–6 kolom di layar lebar (>= 840/1000/1200 dp); menu mengikuti
+  role dan duplikasi navigasi bawah (Order, Cari Outlet) dihapus.
+- **Cek Stok**: tombol kamera (`stockScanButton`) membuka `BarcodeScannerScreen`; hasil scan mengisi
+  kolom pencarian dan menjalankan pencarian; scanner keyboard (Enter/onSubmitted) tetap bekerja.
+- **Dashboard & Penagihan**: `MetricGrid` 1 kolom pada layar sempit/skala besar; kartu faktur
+  penagihan memakai kartu dengan nominal dan status di baris bawah.
+- **Pembayaran, kas awal, setoran**: `RupiahField` bersama dan dialog konfirmasi sebelum simpan
+  (Draft Pembayaran, Pembayaran Canvass, buka sesi, tutup sesi/setoran).
+- **Check-in**: bertahap 1) Lokasi, 2) Selfie, 3) Check-in dengan tombol selebar layar.
+- **Retur & muat stok canvass**: nama barang di atas, `QtyStepper` di bawah.
+- **Antrean sinkron**: pesan error ramah (`sync_error_text.dart`) dan detail teknis dalam
+  `ExpansionTile` yang bisa dibuka.
+
+### Screenshot sebelum/sesudah (360 × 720, skala 1.0)
+| Sebelum | Sesudah |
+|---|---|
+| ![Outlet sebelum](docs/screenshots/tahap-2/before_outlets_360.png) | ![Outlet sesudah](docs/screenshots/tahap-2/after_outlets_360.png) |
+| ![Beranda sebelum](docs/screenshots/tahap-2/before_home_360.png) | ![Beranda sesudah](docs/screenshots/tahap-2/after_home_360.png) |
+| ![Order sebelum](docs/screenshots/tahap-2/before_order_360.png) | ![Order sesudah](docs/screenshots/tahap-2/after_order_360.png) |
+
+Validasi Tahap 2: `flutter analyze` bersih; **87 test Flutter lulus**, termasuk `responsive_ui_test.dart`
+yang menguji 320 dp skala 1.5 serta audit 320/360/412/840 dp dan landscape 640×360 pada skala 1.0/1.5.

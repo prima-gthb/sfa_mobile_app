@@ -104,7 +104,7 @@ class _DashboardContent extends StatelessWidget {
         if (summary != null) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: _MetricGrid(
+            child: MetricGrid(
               items: [
                 (
                   'Target Omset',
@@ -171,7 +171,7 @@ class _DashboardContent extends StatelessWidget {
         if (summary == null && totals != null) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: _MetricGrid(
+            child: MetricGrid(
               items: [
                 (
                   'Total Target',
@@ -305,38 +305,6 @@ class _DashboardContent extends StatelessWidget {
             ),
         ],
       ],
-    );
-  }
-}
-
-class _MetricGrid extends StatelessWidget {
-  const _MetricGrid({required this.items});
-
-  final List<(String, String, String?, IconData?, Color?)> items;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = (constraints.maxWidth - 8) / 2;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final item in items)
-              SizedBox(
-                width: width,
-                child: MetricCard(
-                  title: item.$1,
-                  value: item.$2,
-                  subtitle: item.$3,
-                  icon: item.$4,
-                  color: item.$5,
-                ),
-              ),
-          ],
-        );
-      },
     );
   }
 }

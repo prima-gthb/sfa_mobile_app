@@ -8,6 +8,7 @@ import '../../core/models/canvass.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_controls.dart';
 import '../billing/billing_providers.dart';
 import '../sync/sync_controller.dart';
 import 'canvass_providers.dart';
@@ -36,13 +37,13 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
   void _selectInvoice(CanvassInvoice invoice) {
     setState(() {
       _invoiceName = invoice.name;
-      _amountController.text = formatQty(invoice.outstandingAmount);
+      _amountController.text = formatRupiahInput(invoice.outstandingAmount);
     });
   }
 
   Future<void> _submit(CanvassSession session, CanvassInvoice invoice) async {
     if (_submitting) return;
-    final amount = double.tryParse(_amountController.text.trim().replaceAll(',', '.'));
+    final amount = parseRupiahInput(_amountController.text);
     if (amount == null || amount <= 0) {
       _show('Jumlah pembayaran tidak valid.');
       return;
@@ -56,6 +57,15 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
       _show('Pilih mode pembayaran.');
       return;
     }
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Simpan Pembayaran Canvass?',
+      message: 'Simpan pembayaran ${formatMoney(amount, currency: 'IDR')} '
+          'untuk faktur ${invoice.name}?',
+      confirmLabel: 'Simpan',
+      confirmKey: const Key('confirmCanvassPaymentButton'),
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _submitting = true);
     try {
       final config = ref.read(sfaConfigProvider);
@@ -188,13 +198,10 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
                         },
                       ),
                       const SizedBox(height: 12),
-                      TextField(
+                      RupiahField(
                         controller: _amountController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(
-                          labelText: 'Jumlah Pembayaran',
-                          border: OutlineInputBorder(),
-                        ),
+                        label: 'Jumlah Pembayaran',
+                        textFieldKey: const Key('canvassPaymentAmountField'),
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(

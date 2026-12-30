@@ -121,25 +121,21 @@ class _OutstandingContent extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: MetricCard(
-                  title: 'Total Piutang',
-                  value: formatMoney(summary.totalOutstanding, currency: 'IDR'),
-                  subtitle: '${summary.count} faktur',
-                  icon: Icons.account_balance_wallet_outlined,
-                ),
+          child: MetricGrid(
+            items: [
+              (
+                'Total Piutang',
+                formatMoney(summary.totalOutstanding, currency: 'IDR'),
+                '${summary.count} faktur',
+                Icons.account_balance_wallet_outlined,
+                null,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: MetricCard(
-                  title: 'Jatuh Tempo',
-                  value: formatMoney(summary.overdueOutstanding, currency: 'IDR'),
-                  subtitle: '${summary.overdueCount} faktur',
-                  icon: Icons.warning_amber_rounded,
-                  color: Colors.redAccent,
-                ),
+              (
+                'Jatuh Tempo',
+                formatMoney(summary.overdueOutstanding, currency: 'IDR'),
+                '${summary.overdueCount} faktur',
+                Icons.warning_amber_rounded,
+                Colors.redAccent,
               ),
             ],
           ),
@@ -169,43 +165,87 @@ class _InvoiceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = invoice.isOverdue ? Colors.redAccent : Colors.orange;
+    final theme = Theme.of(context);
+    void open() {
+      final query = {
+        'invoice': invoice.name,
+        'customer': invoice.customer,
+        'name': invoice.customerName ?? invoice.customer,
+        'amount': invoice.outstandingAmount.toStringAsFixed(2),
+        'due': invoice.dueDate?.toIso8601String().split('T').first ?? '',
+      };
+      context.push(Uri(path: '/payment-draft', queryParameters: query).toString());
+    }
+
     return Card(
-      child: ListTile(
-        onTap: invoice.isReturn
-            ? null
-            : () {
-                final query = {
-                  'invoice': invoice.name,
-                  'customer': invoice.customer,
-                  'name': invoice.customerName ?? invoice.customer,
-                  'amount': invoice.outstandingAmount.toStringAsFixed(2),
-                  'due': invoice.dueDate?.toIso8601String().split('T').first ?? '',
-                };
-                context.push(Uri(path: '/payment-draft', queryParameters: query).toString());
-              },
-        title: Text(invoice.customerName ?? invoice.customer),
-        subtitle: Text(
-          [
-            invoice.name,
-            'Jatuh tempo ${formatDate(invoice.dueDate)}',
-            if (invoice.isOverdue) 'Lewat ${invoice.daysOverdue} hari',
-            if (invoice.postingDate != null) 'Tanggal ${formatDate(invoice.postingDate)}',
-          ].join(' • '),
-        ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              formatMoney(invoice.outstandingAmount, currency: invoice.currency),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            StatusChip(
-              label: invoice.isOverdue ? 'Jatuh tempo' : (invoice.status ?? 'Unpaid'),
-              color: color,
-            ),
-          ],
+      child: InkWell(
+        onTap: invoice.isReturn ? null : open,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    backgroundColor: theme.colorScheme.primaryContainer,
+                    child: const Icon(Icons.receipt_long_outlined),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      invoice.customerName ?? invoice.customer,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                [
+                  invoice.name,
+                  'Jatuh tempo ${formatDate(invoice.dueDate)}',
+                  if (invoice.isOverdue) 'Lewat ${invoice.daysOverdue} hari',
+                  if (invoice.postingDate != null)
+                    'Tanggal ${formatDate(invoice.postingDate)}',
+                ].join(' • '),
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          formatMoney(
+                            invoice.outstandingAmount,
+                            currency: invoice.currency,
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  StatusChip(
+                    label: invoice.isOverdue
+                        ? 'Jatuh tempo'
+                        : (invoice.status ?? 'Unpaid'),
+                    color: color,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -9,6 +9,7 @@ import '../../core/models/sales_order.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../sync/sync_controller.dart';
+import '../sync/sync_error_text.dart';
 import 'order_providers.dart';
 
 class OrdersScreen extends ConsumerWidget {
@@ -124,7 +125,10 @@ class OrdersScreen extends ConsumerWidget {
                   if (syncState.lastError != null) ...[
                     const SizedBox(height: 6),
                     Text(
-                      syncState.lastError!,
+                      friendlySyncErrorMessage(
+                        status: 'failed',
+                        technical: syncState.lastError,
+                      ),
                       style: TextStyle(
                         color: Colors.red.shade700,
                         fontSize: 12,
@@ -340,8 +344,35 @@ class _OutboxTile extends ConsumerWidget {
             if (entry.lastError != null && entry.lastError!.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
-                entry.lastError!,
+                friendlySyncErrorMessage(
+                  status: entry.status,
+                  technical: entry.lastError,
+                ),
                 style: TextStyle(color: color, fontSize: 12),
+              ),
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(
+                    'Detail teknis',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: SelectableText(
+                        entry.lastError!,
+                        style: TextStyle(color: color, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
             const SizedBox(height: 6),

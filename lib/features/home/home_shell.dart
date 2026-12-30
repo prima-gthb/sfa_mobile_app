@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/config_providers.dart';
+import '../../core/models/user_profile.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../attendance/attendance_providers.dart';
@@ -48,10 +49,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          HomeTab(
-            onOpenOutlets: () => setState(() => _index = 1),
-            onOpenOrders: () => setState(() => _index = 3),
-          ),
+          const HomeTab(),
           const OutletsScreen(),
           const VisitsScreen(),
           const OrdersScreen(),
@@ -94,14 +92,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 }
 
 class HomeTab extends ConsumerWidget {
-  const HomeTab({
-    super.key,
-    required this.onOpenOutlets,
-    required this.onOpenOrders,
-  });
-
-  final VoidCallback onOpenOutlets;
-  final VoidCallback onOpenOrders;
+  const HomeTab({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -137,90 +128,134 @@ class HomeTab extends ConsumerWidget {
             ),
           ),
           const AttendanceActionPanel(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: () => context.push('/outlet-new'),
-                  icon: const Icon(Icons.add_business_outlined),
-                  label: const Text('Outlet Baru'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: onOpenOutlets,
-                  icon: const Icon(Icons.storefront_outlined),
-                  label: const Text('Cari Outlet'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => context.push('/attendance'),
-                  icon: const Icon(Icons.how_to_reg_outlined),
-                  label: const Text('Absensi'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => context.push('/stock'),
-                  icon: const Icon(Icons.inventory_2_outlined),
-                  label: const Text('Cek Stok'),
-                ),
-                FilledButton.tonalIcon(
-                  onPressed: onOpenOrders,
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  label: const Text('Order'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => context.push('/dashboard'),
-                  icon: const Icon(Icons.insights_outlined),
-                  label: const Text('Dashboard'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => context.push('/billing'),
-                  icon: const Icon(Icons.request_quote_outlined),
-                  label: const Text('Penagihan'),
-                ),
-                if (profile?.isSalesManager ?? false)
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/supervision'),
-                    icon: const Icon(Icons.supervisor_account_outlined),
-                    label: const Text('Supervisi'),
-                  ),
-                if (profile?.isCanvasser ?? false)
-                  FilledButton.tonalIcon(
-                    onPressed: () => context.push('/canvass'),
-                    icon: const Icon(Icons.local_shipping_outlined),
-                    label: const Text('Canvass'),
-                  ),
-                if (profile?.isStockUser ?? false)
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/canvass-stock'),
-                    icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text('Muat Stok'),
-                  ),
-              ],
-            ),
-          ),
+          const _TodayRouteSection(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Rute Hari Ini',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+            child: Text(
+              'Menu',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          _HomeMenuGrid(profile: profile),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeMenuGrid extends StatelessWidget {
+  const _HomeMenuGrid({required this.profile});
+
+  final UserProfile? profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <({String label, IconData icon, VoidCallback onTap})>[
+      (
+        label: 'Outlet Baru',
+        icon: Icons.add_business_outlined,
+        onTap: () => context.push('/outlet-new'),
+      ),
+      (
+        label: 'Cek Stok',
+        icon: Icons.inventory_2_outlined,
+        onTap: () => context.push('/stock'),
+      ),
+      (
+        label: 'Dashboard',
+        icon: Icons.insights_outlined,
+        onTap: () => context.push('/dashboard'),
+      ),
+      (
+        label: 'Penagihan',
+        icon: Icons.request_quote_outlined,
+        onTap: () => context.push('/billing'),
+      ),
+      if (profile?.isSalesManager ?? false)
+        (
+          label: 'Supervisi',
+          icon: Icons.supervisor_account_outlined,
+          onTap: () => context.push('/supervision'),
+        ),
+      if (profile?.isCanvasser ?? false)
+        (
+          label: 'Canvass',
+          icon: Icons.local_shipping_outlined,
+          onTap: () => context.push('/canvass'),
+        ),
+      if (profile?.isStockUser ?? false)
+        (
+          label: 'Muat Stok',
+          icon: Icons.add_box_outlined,
+          onTap: () => context.push('/canvass-stock'),
+        ),
+    ];
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final int columns;
+        if (textScale >= 1.5) {
+          columns = 2;
+        } else if (width >= 1200) {
+          columns = 6;
+        } else if (width >= 1000) {
+          columns = 5;
+        } else if (width >= 840) {
+          columns = 4;
+        } else {
+          columns = 3;
+        }
+        final tileHeight = textScale >= 1.5 ? 120.0 : 104.0;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: items.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              mainAxisExtent: tileHeight,
+            ),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return Card(
+                margin: EdgeInsets.zero,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: item.onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(item.icon, size: 28),
+                        const SizedBox(height: 6),
+                        Flexible(
+                          child: Text(
+                            item.label,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: onOpenOutlets,
-                  child: const Text('Semua outlet'),
-                ),
-              ],
-            ),
+              );
+            },
           ),
-          const _TodayRouteSection(),
-        ],
-      ),
+        );
+      },
     );
   }
 }

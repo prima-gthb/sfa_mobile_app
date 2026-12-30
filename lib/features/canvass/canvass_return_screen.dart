@@ -8,6 +8,7 @@ import '../../core/models/canvass.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_controls.dart';
 import '../sync/sync_controller.dart';
 import 'canvass_providers.dart';
 
@@ -229,35 +230,26 @@ class _ReturnItemsFormState extends ConsumerState<_ReturnItemsForm> {
                 margin: const EdgeInsets.only(bottom: 8),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.itemName ?? item.itemCode,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            Text(
-                              '${formatQty(item.qty)} ${item.uom ?? ''} x '
-                              '${formatMoney(item.rate, currency: 'IDR')}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
+                      Text(
+                        item.itemName ?? item.itemCode,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 90,
-                        child: TextField(
-                          controller: _controllers['${item.itemCode}|${item.uom ?? ''}'],
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(
-                            labelText: 'Qty retur',
-                            isDense: true,
-                            border: OutlineInputBorder(),
-                          ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${formatQty(item.qty)} ${item.uom ?? ''} x '
+                        '${formatMoney(item.rate, currency: 'IDR')}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      QtyStepper(
+                        controller: _controllers['${item.itemCode}|${item.uom ?? ''}']!,
+                        min: 0,
+                        label: 'Qty retur',
+                        textFieldKey: ValueKey(
+                          'return-qty-${item.itemCode}-${item.uom ?? ''}',
                         ),
                       ),
                     ],

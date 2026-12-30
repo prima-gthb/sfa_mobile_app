@@ -58,9 +58,13 @@ class _AttendanceActionPanelState extends ConsumerState<AttendanceActionPanel> {
         child: statusAsync.when(
           loading: () => const Row(
             children: [
-              SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
               SizedBox(width: 12),
-              Text('Memuat status absensi...'),
+              Expanded(child: Text('Memuat status absensi...')),
             ],
           ),
           error: (error, _) => Column(

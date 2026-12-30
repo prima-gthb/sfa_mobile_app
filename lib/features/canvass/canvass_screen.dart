@@ -7,6 +7,7 @@ import '../../core/models/canvass.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_controls.dart';
 import '../auth/auth_controller.dart';
 import 'canvass_providers.dart';
 
@@ -18,7 +19,7 @@ class CanvassScreen extends ConsumerStatefulWidget {
 }
 
 class _CanvassScreenState extends ConsumerState<CanvassScreen> {
-  final _openingCashController = TextEditingController(text: '0');
+  final _openingCashController = TextEditingController(text: formatRupiahInput(0));
   final _notesController = TextEditingController();
   String? _vehicleWarehouse;
   String? _openError;
@@ -38,11 +39,20 @@ class _CanvassScreenState extends ConsumerState<CanvassScreen> {
       setState(() => _openError = 'Pilih gudang kendaraan.');
       return;
     }
-    final cash = double.tryParse(_openingCashController.text.trim().replaceAll(',', '.'));
+    final cash = parseRupiahInput(_openingCashController.text);
     if (cash == null || cash < 0) {
       setState(() => _openError = 'Modal kas awal tidak valid.');
       return;
     }
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Buka Sesi Canvass?',
+      message: 'Buka sesi di $warehouse dengan modal kas awal '
+          '${formatMoney(cash, currency: 'IDR')}?',
+      confirmLabel: 'Buka Sesi',
+      confirmKey: const Key('confirmOpenCanvassButton'),
+    );
+    if (!confirmed || !mounted) return;
     setState(() {
       _busy = true;
       _openError = null;
@@ -59,7 +69,7 @@ class _CanvassScreenState extends ConsumerState<CanvassScreen> {
       if (result.isSuccess) {
         ref.invalidate(canvassCurrentProvider);
         ref.invalidate(canvassHistoryProvider);
-        _openingCashController.text = '0';
+        _openingCashController.text = formatRupiahInput(0);
         _notesController.clear();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Sesi ${result.session?.name ?? ''} dibuka.')),
@@ -78,7 +88,7 @@ class _CanvassScreenState extends ConsumerState<CanvassScreen> {
 
   Future<void> _closeSession(CanvassSession session) async {
     final depositedController = TextEditingController(
-      text: formatQty(session.cashExpected),
+      text: formatRupiahInput(session.cashExpected),
     );
     final refController = TextEditingController();
     final confirmed = await showDialog<bool>(
@@ -92,13 +102,10 @@ class _CanvassScreenState extends ConsumerState<CanvassScreen> {
               'Kas seharusnya: ${formatMoney(session.cashExpected, currency: 'IDR')}',
             ),
             const SizedBox(height: 8),
-            TextField(
+            RupiahField(
               controller: depositedController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Jumlah Setoran',
-                border: OutlineInputBorder(),
-              ),
+              label: 'Jumlah Setoran',
+              textFieldKey: const Key('canvassDepositField'),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -123,15 +130,22 @@ class _CanvassScreenState extends ConsumerState<CanvassScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    final deposited = double.tryParse(
-      depositedController.text.trim().replaceAll(',', '.'),
-    );
+    final deposited = parseRupiahInput(depositedController.text);
     if (deposited == null || deposited < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Jumlah setoran tidak valid.')),
       );
       return;
     }
+    final closeConfirmed = await showConfirmationDialog(
+      context,
+      title: 'Tutup Sesi Canvass?',
+      message: 'Tutup sesi ${session.name} dengan setoran '
+          '${formatMoney(deposited, currency: 'IDR')}?',
+      confirmLabel: 'Tutup Sesi',
+      confirmKey: const Key('confirmCloseCanvassButton'),
+    );
+    if (!closeConfirmed || !mounted) return;
     setState(() => _busy = true);
     try {
       final deposits = deposited > 0
@@ -351,13 +365,10 @@ class _OpenSessionForm extends ConsumerWidget {
                       onChanged: onWarehouseChanged,
                     ),
                   const SizedBox(height: 12),
-                  TextField(
+                  RupiahField(
                     controller: openingCashController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Modal Kas Awal',
-                      border: OutlineInputBorder(),
-                    ),
+                    label: 'Modal Kas Awal',
+                    textFieldKey: const Key('openingCashField'),
                   ),
                   const SizedBox(height: 12),
                   TextField(

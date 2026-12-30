@@ -8,6 +8,7 @@ import '../../core/config_providers.dart';
 import '../../core/models/stock.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/barcode_scanner_screen.dart';
 import '../../core/widgets/common.dart';
 import 'stock_repository.dart';
 
@@ -52,10 +53,26 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
   }
 
   void _onChanged(String value) {
+    setState(() {});
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () {
       _runSearch(value.trim());
     });
+  }
+
+  Future<void> _openScanner() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    _debounce?.cancel();
+    final trimmed = code.trim();
+    _searchController.value = TextEditingValue(
+      text: trimmed,
+      selection: TextSelection.collapsed(offset: trimmed.length),
+    );
+    setState(() {});
+    await _runSearch(trimmed);
   }
 
   void _onActiveOnlyChanged(bool value) {
@@ -130,15 +147,26 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
               decoration: InputDecoration(
                 hintText: 'Cari nama, kode, atau scan barcode',
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_searchController.text.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Hapus pencarian',
                         icon: const Icon(Icons.clear),
                         onPressed: () {
                           _searchController.clear();
                           _onChanged('');
                         },
                       ),
+                    IconButton(
+                      key: const Key('stockScanButton'),
+                      tooltip: 'Scan barcode dengan kamera',
+                      icon: const Icon(Icons.qr_code_scanner),
+                      onPressed: _openScanner,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

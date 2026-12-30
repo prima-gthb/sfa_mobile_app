@@ -55,3 +55,35 @@ String formatPercent(num? value) {
   final text = value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
   return '$text%';
 }
+
+String formatRupiahInput(num? value) {
+  if (value == null) return '';
+  return NumberFormat('#,##0.##', 'id_ID').format(value);
+}
+
+double? parseRupiahInput(String text) {
+  var cleaned = text.replaceAll(RegExp(r'[^0-9,.-]'), '').trim();
+  if (cleaned.isEmpty) return null;
+  final negative = cleaned.startsWith('-');
+  cleaned = cleaned.replaceAll('-', '');
+  if (cleaned.contains(',') && cleaned.contains('.')) {
+    cleaned = cleaned.replaceAll('.', '').replaceAll(',', '.');
+  } else if (cleaned.contains(',')) {
+    cleaned = cleaned.replaceAll(',', '.');
+  } else if (cleaned.contains('.')) {
+    final parts = cleaned.split('.');
+    final looksLikeThousands = parts.length > 2 ||
+        (parts.length == 2 && parts.last.length == 3 && parts.first.isNotEmpty);
+    if (looksLikeThousands) {
+      cleaned = cleaned.replaceAll('.', '');
+    }
+  }
+  final parsed = double.tryParse(cleaned);
+  if (parsed == null) return null;
+  return negative ? -parsed : parsed;
+}
+
+String formatRupiah(num? value) {
+  if (value == null) return '-';
+  return 'Rp ${NumberFormat('#,##0.##', 'id_ID').format(value)}';
+}

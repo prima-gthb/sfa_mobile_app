@@ -9,9 +9,19 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       inputDecorationTheme: const InputDecorationTheme(
         border: OutlineInputBorder(),
-        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48)),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
       ),
       cardTheme: const CardThemeData(
         margin: EdgeInsets.symmetric(horizontal: 12, vertical: 6),

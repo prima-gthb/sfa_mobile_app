@@ -9,6 +9,7 @@ import '../../core/models/stock.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_controls.dart';
 import 'canvass_providers.dart';
 
 class _StockLine {
@@ -274,44 +275,46 @@ class _CanvassStockScreenState extends ConsumerState<CanvassStockScreen> {
                           margin: const EdgeInsets.only(top: 8),
                           child: Padding(
                             padding: const EdgeInsets.all(12),
-                            child: Row(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _lines[i].item.itemName,
-                                        style: const TextStyle(fontWeight: FontWeight.w600),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _lines[i].item.itemName,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${_lines[i].item.itemCode} • '
+                                            '${formatQty(_lines[i].item.availableQty)} '
+                                            '${_lines[i].item.displayUom} tersedia',
+                                            style: Theme.of(context).textTheme.bodySmall,
+                                          ),
+                                        ],
                                       ),
-                                      Text(
-                                        '${_lines[i].item.itemCode} • '
-                                        '${formatQty(_lines[i].item.availableQty)} '
-                                        '${_lines[i].item.displayUom} tersedia',
-                                        style: Theme.of(context).textTheme.bodySmall,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                SizedBox(
-                                  width: 80,
-                                  child: TextField(
-                                    controller: _lines[i].controller,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(decimal: true),
-                                    decoration: InputDecoration(
-                                      labelText: 'Qty',
-                                      isDense: true,
-                                      border: const OutlineInputBorder(),
                                     ),
-                                  ),
+                                    IconButton(
+                                      tooltip: 'Hapus item',
+                                      onPressed: () => setState(() {
+                                        _lines.removeAt(i).dispose();
+                                      }),
+                                      icon: const Icon(Icons.delete_outline),
+                                    ),
+                                  ],
                                 ),
-                                IconButton(
-                                  onPressed: () => setState(() {
-                                    _lines.removeAt(i).dispose();
-                                  }),
-                                  icon: const Icon(Icons.delete_outline),
+                                const SizedBox(height: 8),
+                                QtyStepper(
+                                  controller: _lines[i].controller,
+                                  min: 0,
+                                  label: 'Qty',
+                                  textFieldKey: ValueKey('stock-qty-$i'),
                                 ),
                               ],
                             ),

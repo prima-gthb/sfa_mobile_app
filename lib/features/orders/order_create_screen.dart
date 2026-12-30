@@ -12,6 +12,7 @@ import '../../core/models/stock.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_controls.dart';
 import '../stock/stock_repository.dart';
 import '../sync/sync_controller.dart';
 import 'order_providers.dart';
@@ -117,10 +118,9 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
     _scheduleRefresh(line);
   }
 
-  void _onQtyChanged(_CartLine line, String text) {
-    final parsed = double.tryParse(text.replaceAll(',', '.'));
-    if (parsed == null || parsed <= 0) return;
-    line.qty = parsed;
+  void _onQtyChanged(_CartLine line, double qty) {
+    if (qty <= 0) return;
+    line.qty = qty;
     _scheduleRefresh(line);
   }
 
@@ -368,7 +368,7 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
           creditAsync.when(
             loading: () => const SizedBox.shrink(),
@@ -444,51 +444,32 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            key: ValueKey('uom-${line.id}-${line.uom}'),
-                            initialValue: line.uom,
-                            decoration: const InputDecoration(labelText: 'Satuan'),
-                            items: [
-                              for (final uom in line.item.uoms.isNotEmpty
-                                  ? line.item.uoms
-                                  : [ItemUomInfo(uom: line.uom, conversionFactor: 1)])
-                                if (uom.uom.isNotEmpty)
-                                  DropdownMenuItem(
-                                    value: uom.uom,
-                                    child: Text('${uom.uom} (x${formatQty(uom.conversionFactor)})'),
-                                  ),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) _onUomChanged(line, value);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextFormField(
-                            controller: line.controller,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            textAlign: TextAlign.center,
-                            decoration: InputDecoration(
-                              labelText: 'Qty',
-                              suffixIcon: IconButton(
-                                icon: const Icon(Icons.add_circle_outline),
-                                onPressed: () => _setQty(line, line.qty + 1),
-                              ),
-                              prefixIcon: IconButton(
-                                icon: const Icon(Icons.remove_circle_outline),
-                                onPressed: line.qty <= 1
-                                    ? null
-                                    : () => _setQty(line, line.qty - 1),
-                              ),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('uom-${line.id}-${line.uom}'),
+                      initialValue: line.uom,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Satuan'),
+                      items: [
+                        for (final uom in line.item.uoms.isNotEmpty
+                            ? line.item.uoms
+                            : [ItemUomInfo(uom: line.uom, conversionFactor: 1)])
+                          if (uom.uom.isNotEmpty)
+                            DropdownMenuItem(
+                              value: uom.uom,
+                              child: Text('${uom.uom} (x${formatQty(uom.conversionFactor)})'),
                             ),
-                            onChanged: (value) => _onQtyChanged(line, value),
-                          ),
-                        ),
                       ],
+                      onChanged: (value) {
+                        if (value != null) _onUomChanged(line, value);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    QtyStepper(
+                      controller: line.controller,
+                      label: 'Qty',
+                      min: 1,
+                      textFieldKey: ValueKey('qty-${line.id}'),
+                      onChanged: (qty) => _onQtyChanged(line, qty),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -512,54 +493,66 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
                 ),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Estimasi Total'),
-                          Text(
-                            'Dihitung ulang server saat sinkron',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      formatMoney(_estimatedTotal, currency: _currency),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: FilledButton.icon(
-            key: const Key('saveOrderDraftButton'),
-            onPressed: _submitting ? null : _saveDraft,
-            icon: _submitting
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.save_outlined),
-            label: Text(_submitting ? 'Menyimpan draft...' : 'Simpan Draft'),
-          ),
+      bottomNavigationBar: BottomActionBar(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Text(
+                    '${_lines.length} item',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      const Text('Estimasi Total'),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          formatMoney(_estimatedTotal, currency: _currency),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'Dihitung ulang server saat sinkron',
+                        textAlign: TextAlign.end,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const Key('saveOrderDraftButton'),
+                onPressed: _submitting ? null : _saveDraft,
+                icon: _submitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save_outlined),
+                label: Text(_submitting ? 'Menyimpan draft...' : 'Simpan Draft'),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -6,6 +6,7 @@ import '../../core/config_providers.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_controls.dart';
 import '../sync/sync_controller.dart';
 import 'billing_providers.dart';
 
@@ -43,7 +44,7 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
   @override
   void initState() {
     super.initState();
-    _amountController.text = formatQty(widget.outstanding);
+    _amountController.text = formatRupiahInput(widget.outstanding);
   }
 
   @override
@@ -69,9 +70,7 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
 
   Future<void> _submit() async {
     if (_submitting) return;
-    final amount = double.tryParse(
-      _amountController.text.trim().replaceAll(',', '.'),
-    );
+    final amount = parseRupiahInput(_amountController.text);
     if (amount == null || amount <= 0) {
       _show('Jumlah pembayaran harus lebih dari 0.');
       return;
@@ -84,6 +83,15 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
       _show('Pilih mode pembayaran.');
       return;
     }
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Simpan Draft Pembayaran?',
+      message: 'Simpan pembayaran ${formatMoney(amount, currency: 'IDR')} '
+          'untuk faktur ${widget.invoice}?',
+      confirmLabel: 'Simpan',
+      confirmKey: const Key('confirmPaymentButton'),
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _submitting = true);
     final payload = <String, dynamic>{
       'uuid': _uuid,
@@ -186,13 +194,10 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              TextField(
+              RupiahField(
                 controller: _amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Jumlah Pembayaran',
-                  border: OutlineInputBorder(),
-                ),
+                label: 'Jumlah Pembayaran',
+                textFieldKey: const Key('paymentAmountField'),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
