@@ -26,6 +26,17 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   Future<void> _submitPayment(PaymentEntryDraft payment) async {
     if (_busy) return;
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Konfirmasi Pembayaran?',
+      message:
+          'Konfirmasi pembayaran '
+          '${formatMoney(payment.receivedAmount, currency: 'IDR')} untuk '
+          '${payment.customerName ?? payment.customer}?',
+      confirmLabel: 'Konfirmasi',
+      confirmKey: const Key('confirmSubmitPaymentButton'),
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _busy = true);
     try {
       final outcome = await ref
@@ -40,14 +51,15 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         ref.invalidate(paymentDraftsProvider);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(outcome.message ?? 'Gagal konfirmasi pembayaran.')),
+          SnackBar(
+            content: Text(outcome.message ?? 'Gagal konfirmasi pembayaran.'),
+          ),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -55,7 +67,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final outstandingAsync = ref.watch(billingOutstandingProvider(_onlyOverdue));
+    final outstandingAsync = ref.watch(
+      billingOutstandingProvider(_onlyOverdue),
+    );
     final profile = ref.watch(authControllerProvider).profile;
     final canSubmit = profile?.isAccountsUser ?? false;
     return DefaultTabController(
@@ -89,13 +103,18 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                     data: (result) => _OutstandingContent(
                       result: result,
                       onlyOverdue: _onlyOverdue,
-                      onToggleOverdue: (value) => setState(() => _onlyOverdue = value),
+                      onToggleOverdue: (value) =>
+                          setState(() => _onlyOverdue = value),
                     ),
                   ),
                 ],
               ),
             ),
-            _PaymentDraftsTab(canSubmit: canSubmit, busy: _busy, onSubmit: _submitPayment),
+            _PaymentDraftsTab(
+              canSubmit: canSubmit,
+              busy: _busy,
+              onSubmit: _submitPayment,
+            ),
           ],
         ),
       ),
@@ -174,7 +193,9 @@ class _InvoiceCard extends StatelessWidget {
         'amount': invoice.outstandingAmount.toStringAsFixed(2),
         'due': invoice.dueDate?.toIso8601String().split('T').first ?? '',
       };
-      context.push(Uri(path: '/payment-draft', queryParameters: query).toString());
+      context.push(
+        Uri(path: '/payment-draft', queryParameters: query).toString(),
+      );
     }
 
     return Card(
@@ -352,7 +373,8 @@ class _PaymentDraftCard extends StatelessWidget {
                 payment.name,
                 formatMoney(payment.receivedAmount, currency: 'IDR'),
                 if (payment.modeOfPayment != null) payment.modeOfPayment!,
-                if (payment.postingDate != null) formatDate(payment.postingDate),
+                if (payment.postingDate != null)
+                  formatDate(payment.postingDate),
               ].join(' • '),
             ),
             if (payment.references.isNotEmpty)
@@ -373,7 +395,8 @@ class _PaymentDraftCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   [
-                    if (payment.referenceNo != null) 'Ref: ${payment.referenceNo}',
+                    if (payment.referenceNo != null)
+                      'Ref: ${payment.referenceNo}',
                     if (payment.remarks != null) payment.remarks!,
                   ].join(' • '),
                   style: Theme.of(context).textTheme.bodySmall,

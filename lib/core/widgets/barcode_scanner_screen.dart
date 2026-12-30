@@ -35,7 +35,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan Barcode')),
+      appBar: AppBar(title: const Text('Pindai Barcode')),
       body: SafeArea(
         child: Column(
           children: [

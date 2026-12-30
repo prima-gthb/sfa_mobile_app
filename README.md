@@ -318,5 +318,7 @@ didukung). Tidak ada dependency UI baru dan tidak ada perubahan API/Server pada 
 | ![Beranda sebelum](docs/screenshots/tahap-2/before_home_360.png) | ![Beranda sesudah](docs/screenshots/tahap-2/after_home_360.png) |
 | ![Order sebelum](docs/screenshots/tahap-2/before_order_360.png) | ![Order sesudah](docs/screenshots/tahap-2/after_order_360.png) |
 
-Validasi Tahap 2: `flutter analyze` bersih; **87 test Flutter lulus**, termasuk `responsive_ui_test.dart`
-yang menguji 320 dp skala 1.5 serta audit 320/360/412/840 dp dan landscape 640×360 pada skala 1.0/1.5.
+Validasi Tahap 2: `flutter analyze` bersih; **89 test Flutter lulus**, termasuk `responsive_ui_test.dart`
+(320 dp skala 1.5 serta audit 320/360/412/840 dp dan landscape 640×360 pada skala 1.0/1.5),
+`sync_queue_error_test.dart` (pesan ramah + detail teknis antrean), dan test Cek Stok untuk tombol
+scan kamera serta scanner keyboard (Enter).

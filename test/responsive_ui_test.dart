@@ -146,6 +146,9 @@ void main() {
     await tester.pump();
     expect(amountController.text, '12.500');
     expect(parseRupiahInput(amountController.text), 12500);
+    expect(parseRupiahInput('1.234.567,50'), 1234567.5);
+    expect(parseRupiahInput('12,5'), 12.5);
+    expect(parseRupiahInput('Rp 2.500'), 2500);
   });
 
   testWidgets(

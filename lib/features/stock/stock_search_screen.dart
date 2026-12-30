@@ -145,7 +145,7 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
               },
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Cari nama, kode, atau scan barcode',
+                hintText: 'Cari nama, kode, atau pindai barcode',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -161,7 +161,7 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
                       ),
                     IconButton(
                       key: const Key('stockScanButton'),
-                      tooltip: 'Scan barcode dengan kamera',
+                      tooltip: 'Pindai barcode dengan kamera',
                       icon: const Icon(Icons.qr_code_scanner),
                       onPressed: _openScanner,
                     ),
