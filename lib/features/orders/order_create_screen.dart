@@ -80,6 +80,12 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
       '&pick=1',
     );
     if (picked == null || !mounted) return;
+    if (picked.disabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Item nonaktif tidak dapat ditambahkan.')),
+      );
+      return;
+    }
     final existingIndex = _lines.indexWhere(
       (line) => line.item.itemCode == picked.itemCode && line.uom == picked.displayUom,
     );
@@ -133,6 +139,7 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
             customer: widget.customer,
             qty: line.qty,
             uom: line.uom,
+            activeOnly: !line.item.disabled,
           );
       if (!mounted) return;
       setState(() {

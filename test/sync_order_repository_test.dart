@@ -99,6 +99,7 @@ class _FakeSfaApi extends SfaApi {
     double qty = 1,
     String? uom,
     int limit = 30,
+    bool activeOnly = true,
   }) async {
     if (stockSearchError != null) throw stockSearchError!;
     return stockSearchResult!;
@@ -393,6 +394,52 @@ void main() {
     expect(offline.items.single.itemCode, 'A1');
     expect(offline.items.single.stock?.availableQty, 7);
     expect(offline.syncedAt, syncedAt);
+  });
+
+  test('pull penuh setelah migrasi mengganti katalog dan menandai order review', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db);
+    await db.cacheCatalogItems(
+      const [CatalogItem(itemCode: 'OLD', itemName: 'Item Lama')],
+    );
+    await db.setKv(catalogFullRefreshPendingKey, '1');
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      payload: _payload('uid-review'),
+      opUuid: 'uid-review',
+    );
+    final syncedAt = DateTime(2026, 2, 2, 8);
+    api.pullResult = SyncPullData(
+      serverTime: syncedAt,
+      stockSyncedAt: syncedAt,
+      items: const [
+        CatalogItem(
+          itemCode: 'A1',
+          itemName: 'Kopi Bubuk',
+          disabled: true,
+        ),
+      ],
+    );
+
+    await syncRepo.pullMasters();
+
+    expect(
+      (await db.getCachedCatalogItems()).map((e) => e.itemCode),
+      ['A1'],
+    );
+    expect(await db.getKv(catalogFullRefreshPendingKey), '0');
+
+    final entries = await db.getOutboxEntries();
+    expect(entries.single.status, 'review');
+    expect(entries.single.lastError, contains('A1'));
+    expect(entries.single.payloadJson, contains('"item_code":"A1"'));
+    expect(await db.getDueOutboxEntries(DateTime.now()), isEmpty);
+
+    await syncRepo.pushOutbox();
+    expect(api.lastPushOperations, isNull);
+    expect(await db.getOutboxEntries(), hasLength(1));
   });
 
   test('update draft offline masuk antrean dan list/detail fallback cache', () async {

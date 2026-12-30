@@ -19,6 +19,7 @@ class StockRepository {
     double qty = 1,
     String? uom,
     String? warehouse,
+    bool activeOnly = true,
   }) async {
     final term = query?.trim();
     final code = barcode?.trim();
@@ -30,6 +31,7 @@ class StockRepository {
         warehouse: warehouse,
         qty: qty,
         uom: uom,
+        activeOnly: activeOnly,
       );
       await _db.cacheStockOffers(
         customer ?? '',
@@ -42,6 +44,7 @@ class StockRepository {
         query: term,
         barcode: code,
         customer: customer,
+        activeOnly: activeOnly,
       );
       if (offline != null) return offline;
       rethrow;
@@ -54,6 +57,7 @@ class StockRepository {
     double qty = 1,
     String? uom,
     String? warehouse,
+    bool activeOnly = true,
   }) async {
     try {
       final item = await _api.stockItemDetail(
@@ -62,15 +66,21 @@ class StockRepository {
         qty: qty,
         uom: uom,
         warehouse: warehouse,
+        activeOnly: activeOnly,
       );
       await _db.cacheStockOffers(customer ?? '', [item]);
       return item;
     } on ApiException {
+      final catalog = await _db.getCachedCatalogItems();
+      final disabledMap = {
+        for (final item in catalog) item.itemCode: item.disabled,
+      };
       final offers = await _db.getCachedStockOffers(customer: customer ?? '');
       for (final entry in offers.reversed) {
-        if (entry.item.itemCode == itemCode) return entry.item;
+        if (entry.item.itemCode == itemCode) {
+          return _withCatalogDisabled(entry.item, disabledMap);
+        }
       }
-      final catalog = await _db.getCachedCatalogItems();
       final match = catalog.where((e) => e.itemCode == itemCode).toList();
       if (match.isNotEmpty) {
         final stockMap = await _buildStockMap([itemCode]);
@@ -84,18 +94,34 @@ class StockRepository {
     }
   }
 
+  StockItem _withCatalogDisabled(
+    StockItem item,
+    Map<String, bool> disabledMap,
+  ) {
+    final disabled = disabledMap[item.itemCode];
+    if (disabled == null || disabled == item.disabled) return item;
+    return item.copyWith(disabled: disabled);
+  }
+
   Future<StockSearchResult?> _offlineSearch({
     String? query,
     String? barcode,
     String? customer,
+    bool activeOnly = true,
   }) async {
     final hasQuery = (query != null && query.isNotEmpty);
     final hasBarcode = (barcode != null && barcode.isNotEmpty);
     final warehouses = await _db.getCachedWarehouses();
+    final catalog = await _db.getCachedCatalogItems();
+    final disabledMap = {
+      for (final item in catalog) item.itemCode: item.disabled,
+    };
     final offers = await _db.getCachedStockOffers(customer: customer ?? '');
     final matchedOffers = offers.where((entry) {
-      if (hasBarcode) return entry.item.matchesBarcode(barcode);
-      if (hasQuery) return entry.item.matches(query);
+      final item = _withCatalogDisabled(entry.item, disabledMap);
+      if (activeOnly && item.disabled) return false;
+      if (hasBarcode) return item.matchesBarcode(barcode);
+      if (hasQuery) return item.matches(query);
       return true;
     }).toList();
     if (matchedOffers.isNotEmpty) {
@@ -106,16 +132,33 @@ class StockRepository {
         }
       }
       return StockSearchResult(
-        items: matchedOffers.map((e) => e.item).toList(),
+        items: matchedOffers
+            .map((e) => _withCatalogDisabled(e.item, disabledMap))
+            .toList(),
         customer: customer,
         warehouses: warehouses,
         syncedAt: syncedAt,
         fromCache: true,
       );
     }
-    final catalog = await _db.getCachedCatalogItems();
-    if (catalog.isEmpty) return null;
+    if (catalog.isEmpty) {
+      if (offers.isEmpty) return null;
+      DateTime? syncedAt;
+      for (final entry in offers) {
+        if (syncedAt == null || entry.syncedAt.isAfter(syncedAt)) {
+          syncedAt = entry.syncedAt;
+        }
+      }
+      return StockSearchResult(
+        items: const [],
+        customer: customer,
+        warehouses: warehouses,
+        syncedAt: syncedAt,
+        fromCache: true,
+      );
+    }
     final matchedCatalog = catalog.where((item) {
+      if (activeOnly && item.disabled) return false;
       if (hasBarcode) {
         return item.barcodeText.split(' ').any((code) => code == barcode.toLowerCase()) ||
             item.itemCode.toLowerCase() == barcode.toLowerCase();
@@ -123,7 +166,15 @@ class StockRepository {
       if (hasQuery) return item.matches(query);
       return true;
     }).take(50).toList();
-    if (matchedCatalog.isEmpty) return null;
+    if (matchedCatalog.isEmpty) {
+      return StockSearchResult(
+        items: const [],
+        customer: customer,
+        warehouses: warehouses,
+        syncedAt: await _db.catalogSyncedAt(),
+        fromCache: true,
+      );
+    }
     final stockMap = await _buildStockMap(
       matchedCatalog.map((e) => e.itemCode).toList(),
     );

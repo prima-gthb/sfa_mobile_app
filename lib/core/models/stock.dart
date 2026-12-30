@@ -378,6 +378,7 @@ class StockItem {
     this.stockUom,
     this.salesUom,
     this.isStockItem = true,
+    this.disabled = false,
     this.hasBatchNo = false,
     this.hasSerialNo = false,
     this.barcodes = const [],
@@ -397,6 +398,7 @@ class StockItem {
   final String? stockUom;
   final String? salesUom;
   final bool isStockItem;
+  final bool disabled;
   final bool hasBatchNo;
   final bool hasSerialNo;
   final List<ItemBarcodeInfo> barcodes;
@@ -429,6 +431,7 @@ class StockItem {
 
   StockItem copyWith({
     String? customer,
+    bool? disabled,
     PriceInfo? price,
     PromoInfo? promo,
     StockInfo? stock,
@@ -442,6 +445,7 @@ class StockItem {
         stockUom: stockUom,
         salesUom: salesUom,
         isStockItem: isStockItem,
+        disabled: disabled ?? this.disabled,
         hasBatchNo: hasBatchNo,
         hasSerialNo: hasSerialNo,
         barcodes: barcodes,
@@ -465,6 +469,7 @@ class StockItem {
       stockUom: asString(json['stock_uom']),
       salesUom: asString(json['sales_uom']),
       isStockItem: asBool(json['is_stock_item']),
+      disabled: asBool(json['disabled']),
       hasBatchNo: asBool(json['has_batch_no']),
       hasSerialNo: asBool(json['has_serial_no']),
       barcodes: asList(json['barcodes'])
@@ -489,6 +494,7 @@ class StockItem {
         'stock_uom': stockUom,
         'sales_uom': salesUom,
         'is_stock_item': isStockItem ? 1 : 0,
+        'disabled': disabled ? 1 : 0,
         'has_batch_no': hasBatchNo ? 1 : 0,
         'has_serial_no': hasSerialNo ? 1 : 0,
         'barcodes': barcodes.map((e) => e.toJson()).toList(),
@@ -549,6 +555,7 @@ class CatalogItem {
     this.stockUom,
     this.salesUom,
     this.isStockItem = true,
+    this.disabled = false,
     this.hasBatchNo = false,
     this.hasSerialNo = false,
     this.image,
@@ -562,6 +569,7 @@ class CatalogItem {
   final String? stockUom;
   final String? salesUom;
   final bool isStockItem;
+  final bool disabled;
   final bool hasBatchNo;
   final bool hasSerialNo;
   final String? image;
@@ -578,6 +586,7 @@ class CatalogItem {
         stockUom: asString(json['stock_uom']),
         salesUom: asString(json['sales_uom']),
         isStockItem: asBool(json['is_stock_item']),
+        disabled: asBool(json['disabled']),
         hasBatchNo: asBool(json['has_batch_no']),
         hasSerialNo: asBool(json['has_serial_no']),
         image: asString(json['image']),
@@ -595,6 +604,7 @@ class CatalogItem {
         'stock_uom': stockUom,
         'sales_uom': salesUom,
         'is_stock_item': isStockItem ? 1 : 0,
+        'disabled': disabled ? 1 : 0,
         'has_batch_no': hasBatchNo ? 1 : 0,
         'has_serial_no': hasSerialNo ? 1 : 0,
         'image': image,
@@ -621,6 +631,7 @@ class CatalogItem {
         stockUom: stockUom,
         salesUom: salesUom,
         isStockItem: isStockItem,
+        disabled: disabled,
         hasBatchNo: hasBatchNo,
         hasSerialNo: hasSerialNo,
         barcodes: barcodes,

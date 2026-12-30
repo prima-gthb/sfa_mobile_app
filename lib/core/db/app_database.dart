@@ -62,6 +62,7 @@ class CachedCatalogItems extends Table {
   TextColumn get stockUom => text().nullable()();
   TextColumn get salesUom => text().nullable()();
   BoolColumn get isStockItem => boolean()();
+  BoolColumn get disabled => boolean().withDefault(const Constant(false))();
   BoolColumn get hasBatchNo => boolean()();
   BoolColumn get hasSerialNo => boolean()();
   TextColumn get image => text().nullable()();
@@ -171,13 +172,31 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async => m.createAll(),
         onUpgrade: (m, from, to) async {
           await m.createAll();
+          if (from < 3) {
+            final columns = await customSelect(
+              'PRAGMA table_info(cached_catalog_items)',
+            ).get();
+            final hasDisabled = columns.any(
+              (row) => row.read<String>('name') == 'disabled',
+            );
+            if (!hasDisabled) {
+              await m.addColumn(cachedCatalogItems, cachedCatalogItems.disabled);
+            }
+            await into(kvEntries).insertOnConflictUpdate(
+              KvEntriesCompanion.insert(
+                key: catalogFullRefreshPendingKey,
+                value: '1',
+                updatedAt: DateTime.now(),
+              ),
+            );
+          }
         },
       );
 
@@ -294,31 +313,41 @@ class AppDatabase extends _$AppDatabase {
     return row?.value;
   }
 
-  Future<void> cacheCatalogItems(List<CatalogItem> items, {DateTime? syncedAt}) async {
+  Future<void> cacheCatalogItems(
+    List<CatalogItem> items, {
+    DateTime? syncedAt,
+    bool replace = false,
+  }) async {
     final now = syncedAt ?? DateTime.now();
-    await batch((batch) {
-      batch.insertAllOnConflictUpdate(
-        cachedCatalogItems,
-        items
-            .where((item) => item.itemCode.isNotEmpty)
-            .map(
-              (item) => CachedCatalogItemsCompanion.insert(
-                itemCode: item.itemCode,
-                itemName: item.itemName,
-                itemGroup: Value(item.itemGroup),
-                stockUom: Value(item.stockUom),
-                salesUom: Value(item.salesUom),
-                isStockItem: item.isStockItem,
-                hasBatchNo: item.hasBatchNo,
-                hasSerialNo: item.hasSerialNo,
-                image: Value(item.image),
-                barcodesJson: jsonEncode(item.barcodes.map((e) => e.toJson()).toList()),
-                uomsJson: jsonEncode(item.uoms.map((e) => e.toJson()).toList()),
-                syncedAt: now,
-              ),
-            )
-            .toList(),
-      );
+    await transaction(() async {
+      if (replace) {
+        await delete(cachedCatalogItems).go();
+      }
+      await batch((batch) {
+        batch.insertAllOnConflictUpdate(
+          cachedCatalogItems,
+          items
+              .where((item) => item.itemCode.isNotEmpty)
+              .map(
+                (item) => CachedCatalogItemsCompanion.insert(
+                  itemCode: item.itemCode,
+                  itemName: item.itemName,
+                  itemGroup: Value(item.itemGroup),
+                  stockUom: Value(item.stockUom),
+                  salesUom: Value(item.salesUom),
+                  isStockItem: item.isStockItem,
+                  disabled: Value(item.disabled),
+                  hasBatchNo: item.hasBatchNo,
+                  hasSerialNo: item.hasSerialNo,
+                  image: Value(item.image),
+                  barcodesJson: jsonEncode(item.barcodes.map((e) => e.toJson()).toList()),
+                  uomsJson: jsonEncode(item.uoms.map((e) => e.toJson()).toList()),
+                  syncedAt: now,
+                ),
+              )
+              .toList(),
+        );
+      });
     });
   }
 
@@ -342,6 +371,7 @@ class AppDatabase extends _$AppDatabase {
         stockUom: row.stockUom,
         salesUom: row.salesUom,
         isStockItem: row.isStockItem,
+        disabled: row.disabled,
         hasBatchNo: row.hasBatchNo,
         hasSerialNo: row.hasSerialNo,
         image: row.image,
@@ -687,3 +717,5 @@ final appDatabaseProvider = Provider<AppDatabase>(
 /// Helper untuk decode JSON dengan aman (dipakai test & cache).
 Map<String, dynamic> decodeJsonMap(dynamic value) =>
     value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+const catalogFullRefreshPendingKey = 'catalog_full_refresh_pending';

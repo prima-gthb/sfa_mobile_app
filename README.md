@@ -204,3 +204,30 @@ Tidak ada perubahan kode Flutter pada Tahap 6. Setelah update dan `bench migrate
   dapat dijalankan langsung di desktop untuk uji lokal.
 - Test baru untuk wrapper `message` Frappe (sukses dan konflik); `flutter analyze` bersih,
   **62 test Flutter lulus**.
+
+## Perbaikan 2026-12-31 — filter produk aktif Cek Stok
+
+Server (`sfa_mobile`):
+- `stock.search_items` menerima parameter `active_only` (default 1) dan setiap item
+  mengembalikan field `disabled`; `stock.item_detail`/`stock.availability` juga menerima
+  `active_only` agar detail item nonaktif tetap bisa dibuka dari hasil filter OFF.
+- `sync.pull` mengambil item `is_sales_item = 1` termasuk yang `disabled = 1` dengan field
+  `disabled`, sehingga item yang baru dinonaktifkan ikut terkirim ke cache HP, termasuk pada
+  pull inkremental (`since`).
+- Pembuatan/perubahan Sales Order dan invoice canvass menolak item nonaktif, termasuk operasi
+  yang masuk lewat `sync.push`.
+
+Flutter:
+- Cek Stok: pencarian nama, kode item, dan barcode case-insensitive (pencocokan sebagian untuk
+  nama dan kode), debounce 300 ms, toggle **Hanya produk aktif** default ON. Saat OFF, item
+  nonaktif tampil dengan badge **Nonaktif** dan tidak dapat dipilih untuk Sales Order maupun
+  invoice canvass. Filter berlaku sama saat online dan offline.
+- Drift schema v3: kolom `disabled` pada `CachedCatalogItems`; migrasi `addColumn` tidak
+  menghapus outbox dan menandai `catalog_full_refresh_pending`. Pull master berikutnya mengganti
+  katalog secara penuh lalu menghapus penanda tersebut.
+- Order offline yang berisi item yang kemudian nonaktif ditandai status **review**
+  (`Perlu Review`) di antrean sinkron, tidak dikirim otomatis dan tidak dihapus.
+
+Validasi: `flutter analyze` bersih; **68 test Flutter lulus** (termasuk pencarian/toggle
+online-offline, migrasi Drift, pull penuh katalog, dan penandaan review); **62 test integrasi
+server `sfa_mobile` lulus** (termasuk stok/order/sync dan canvass).

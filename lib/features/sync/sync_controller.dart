@@ -21,6 +21,7 @@ class SyncState {
     this.pendingCount = 0,
     this.failedCount = 0,
     this.conflictCount = 0,
+    this.reviewCount = 0,
     this.lastError,
     this.lastReport,
   });
@@ -31,6 +32,7 @@ class SyncState {
   final int pendingCount;
   final int failedCount;
   final int conflictCount;
+  final int reviewCount;
   final String? lastError;
   final SyncPushReport? lastReport;
 
@@ -41,6 +43,7 @@ class SyncState {
     int? pendingCount,
     int? failedCount,
     int? conflictCount,
+    int? reviewCount,
     String? lastError,
     bool clearError = false,
     SyncPushReport? lastReport,
@@ -52,6 +55,7 @@ class SyncState {
         pendingCount: pendingCount ?? this.pendingCount,
         failedCount: failedCount ?? this.failedCount,
         conflictCount: conflictCount ?? this.conflictCount,
+        reviewCount: reviewCount ?? this.reviewCount,
         lastError: clearError ? null : (lastError ?? this.lastError),
         lastReport: lastReport ?? this.lastReport,
       );
@@ -75,6 +79,7 @@ class SyncController extends Notifier<SyncState> {
       pendingCount: entries.where((e) => e.status == 'pending').length,
       failedCount: entries.where((e) => e.status == 'failed').length,
       conflictCount: entries.where((e) => e.status == 'conflict').length,
+      reviewCount: entries.where((e) => e.status == 'review').length,
       lastPullAt: DateTime.tryParse(await db.getKv('sync_last_pull_at') ?? ''),
       lastPushAt: DateTime.tryParse(await db.getKv('sync_last_push_at') ?? ''),
     );
@@ -144,6 +149,7 @@ class SyncController extends Notifier<SyncState> {
       pendingCount: entries.where((e) => e.status == 'pending').length,
       failedCount: entries.where((e) => e.status == 'failed').length,
       conflictCount: entries.where((e) => e.status == 'conflict').length,
+      reviewCount: entries.where((e) => e.status == 'review').length,
       lastError: error,
       lastReport: report,
     );

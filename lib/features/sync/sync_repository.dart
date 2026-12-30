@@ -32,9 +32,15 @@ class SyncRepository {
   final AppDatabase _db;
 
   Future<SyncPullData> pullMasters() async {
+    final fullCatalogRefresh =
+        await _db.getKv(catalogFullRefreshPendingKey) == '1';
     final data = await _api.syncPull();
     final syncedAt = data.syncedAt ?? DateTime.now();
-    await _db.cacheCatalogItems(data.items, syncedAt: syncedAt);
+    await _db.cacheCatalogItems(
+      data.items,
+      syncedAt: syncedAt,
+      replace: fullCatalogRefresh,
+    );
     await _db.cacheWarehouses(data.warehouses, syncedAt: syncedAt);
     await _db.cacheStockSnapshots(data.stockSnapshot, syncedAt: syncedAt);
     if (data.customers.isNotEmpty) {
@@ -43,8 +49,58 @@ class SyncRepository {
     if (data.salesOrders.isNotEmpty) {
       await _db.cacheOrders(data.salesOrders, syncedAt: syncedAt);
     }
+    if (fullCatalogRefresh) {
+      await _db.setKv(catalogFullRefreshPendingKey, '0');
+    }
+    await _markOfflineOrdersWithDisabledItems();
     await _db.setKv('sync_masters_at', syncedAt.toIso8601String());
     return data;
+  }
+
+  Future<void> _markOfflineOrdersWithDisabledItems() async {
+    final catalog = await _db.getCachedCatalogItems();
+    final disabled = {
+      for (final item in catalog)
+        if (item.disabled) item.itemCode,
+    };
+    if (disabled.isEmpty) return;
+    final entries = await _db.getOutboxEntries(
+      statuses: const ['pending', 'failed', 'review'],
+    );
+    for (final entry in entries) {
+      if (entry.opType != 'sales_order' &&
+          entry.opType != 'sales_order_update') {
+        continue;
+      }
+      Map<String, dynamic> payload;
+      try {
+        payload = Map<String, dynamic>.from(
+          jsonDecode(entry.payloadJson) as Map,
+        );
+      } catch (_) {
+        continue;
+      }
+      final blocked = <String>{};
+      final items = payload['items'];
+      if (items is List) {
+        for (final raw in items) {
+          if (raw is Map) {
+            final code = raw['item_code']?.toString();
+            if (code != null && disabled.contains(code)) blocked.add(code);
+          }
+        }
+      }
+      if (blocked.isEmpty) continue;
+      final message =
+          'Order berisi item nonaktif: ${blocked.join(', ')}. Perlu ditinjau.';
+      if (entry.status == 'review' && entry.lastError == message) continue;
+      await _db.updateOutboxEntry(
+        entry.opUuid,
+        status: const Value('review'),
+        lastError: Value(message),
+        nextAttemptAt: const Value(null),
+      );
+    }
   }
 
   Future<bool> enqueue({

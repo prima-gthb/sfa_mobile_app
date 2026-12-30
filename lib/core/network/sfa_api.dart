@@ -150,6 +150,7 @@ class SfaApi {
     double qty = 1,
     String? uom,
     int limit = 30,
+    bool activeOnly = true,
   }) async {
     final data = await client.getData(
       'stock.search_items',
@@ -161,6 +162,7 @@ class SfaApi {
         'qty': qty,
         'uom': uom,
         'limit': limit,
+        'active_only': activeOnly ? 1 : 0,
       },
     );
     return StockSearchResult.fromJson(_map(data));
@@ -172,6 +174,7 @@ class SfaApi {
     String? warehouse,
     double qty = 1,
     String? uom,
+    bool activeOnly = true,
   }) async {
     final data = await client.getData(
       'stock.item_detail',
@@ -181,6 +184,7 @@ class SfaApi {
         'warehouse': warehouse,
         'qty': qty,
         'uom': uom,
+        'active_only': activeOnly ? 1 : 0,
       },
     );
     return StockItem.fromJson(_map(_map(data)['item'] ?? _map(data)));

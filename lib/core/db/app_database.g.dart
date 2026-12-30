@@ -1612,6 +1612,21 @@ class $CachedCatalogItemsTable extends CachedCatalogItems
       'CHECK ("is_stock_item" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _disabledMeta = const VerificationMeta(
+    'disabled',
+  );
+  @override
+  late final GeneratedColumn<bool> disabled = GeneratedColumn<bool>(
+    'disabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("disabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _hasBatchNoMeta = const VerificationMeta(
     'hasBatchNo',
   );
@@ -1690,6 +1705,7 @@ class $CachedCatalogItemsTable extends CachedCatalogItems
     stockUom,
     salesUom,
     isStockItem,
+    disabled,
     hasBatchNo,
     hasSerialNo,
     image,
@@ -1753,6 +1769,12 @@ class $CachedCatalogItemsTable extends CachedCatalogItems
       );
     } else if (isInserting) {
       context.missing(_isStockItemMeta);
+    }
+    if (data.containsKey('disabled')) {
+      context.handle(
+        _disabledMeta,
+        disabled.isAcceptableOrUnknown(data['disabled']!, _disabledMeta),
+      );
     }
     if (data.containsKey('has_batch_no')) {
       context.handle(
@@ -1842,6 +1864,10 @@ class $CachedCatalogItemsTable extends CachedCatalogItems
         DriftSqlType.bool,
         data['${effectivePrefix}is_stock_item'],
       )!,
+      disabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}disabled'],
+      )!,
       hasBatchNo: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}has_batch_no'],
@@ -1883,6 +1909,7 @@ class CachedCatalogItem extends DataClass
   final String? stockUom;
   final String? salesUom;
   final bool isStockItem;
+  final bool disabled;
   final bool hasBatchNo;
   final bool hasSerialNo;
   final String? image;
@@ -1896,6 +1923,7 @@ class CachedCatalogItem extends DataClass
     this.stockUom,
     this.salesUom,
     required this.isStockItem,
+    required this.disabled,
     required this.hasBatchNo,
     required this.hasSerialNo,
     this.image,
@@ -1918,6 +1946,7 @@ class CachedCatalogItem extends DataClass
       map['sales_uom'] = Variable<String>(salesUom);
     }
     map['is_stock_item'] = Variable<bool>(isStockItem);
+    map['disabled'] = Variable<bool>(disabled);
     map['has_batch_no'] = Variable<bool>(hasBatchNo);
     map['has_serial_no'] = Variable<bool>(hasSerialNo);
     if (!nullToAbsent || image != null) {
@@ -1943,6 +1972,7 @@ class CachedCatalogItem extends DataClass
           ? const Value.absent()
           : Value(salesUom),
       isStockItem: Value(isStockItem),
+      disabled: Value(disabled),
       hasBatchNo: Value(hasBatchNo),
       hasSerialNo: Value(hasSerialNo),
       image: image == null && nullToAbsent
@@ -1966,6 +1996,7 @@ class CachedCatalogItem extends DataClass
       stockUom: serializer.fromJson<String?>(json['stockUom']),
       salesUom: serializer.fromJson<String?>(json['salesUom']),
       isStockItem: serializer.fromJson<bool>(json['isStockItem']),
+      disabled: serializer.fromJson<bool>(json['disabled']),
       hasBatchNo: serializer.fromJson<bool>(json['hasBatchNo']),
       hasSerialNo: serializer.fromJson<bool>(json['hasSerialNo']),
       image: serializer.fromJson<String?>(json['image']),
@@ -1984,6 +2015,7 @@ class CachedCatalogItem extends DataClass
       'stockUom': serializer.toJson<String?>(stockUom),
       'salesUom': serializer.toJson<String?>(salesUom),
       'isStockItem': serializer.toJson<bool>(isStockItem),
+      'disabled': serializer.toJson<bool>(disabled),
       'hasBatchNo': serializer.toJson<bool>(hasBatchNo),
       'hasSerialNo': serializer.toJson<bool>(hasSerialNo),
       'image': serializer.toJson<String?>(image),
@@ -2000,6 +2032,7 @@ class CachedCatalogItem extends DataClass
     Value<String?> stockUom = const Value.absent(),
     Value<String?> salesUom = const Value.absent(),
     bool? isStockItem,
+    bool? disabled,
     bool? hasBatchNo,
     bool? hasSerialNo,
     Value<String?> image = const Value.absent(),
@@ -2013,6 +2046,7 @@ class CachedCatalogItem extends DataClass
     stockUom: stockUom.present ? stockUom.value : this.stockUom,
     salesUom: salesUom.present ? salesUom.value : this.salesUom,
     isStockItem: isStockItem ?? this.isStockItem,
+    disabled: disabled ?? this.disabled,
     hasBatchNo: hasBatchNo ?? this.hasBatchNo,
     hasSerialNo: hasSerialNo ?? this.hasSerialNo,
     image: image.present ? image.value : this.image,
@@ -2030,6 +2064,7 @@ class CachedCatalogItem extends DataClass
       isStockItem: data.isStockItem.present
           ? data.isStockItem.value
           : this.isStockItem,
+      disabled: data.disabled.present ? data.disabled.value : this.disabled,
       hasBatchNo: data.hasBatchNo.present
           ? data.hasBatchNo.value
           : this.hasBatchNo,
@@ -2054,6 +2089,7 @@ class CachedCatalogItem extends DataClass
           ..write('stockUom: $stockUom, ')
           ..write('salesUom: $salesUom, ')
           ..write('isStockItem: $isStockItem, ')
+          ..write('disabled: $disabled, ')
           ..write('hasBatchNo: $hasBatchNo, ')
           ..write('hasSerialNo: $hasSerialNo, ')
           ..write('image: $image, ')
@@ -2072,6 +2108,7 @@ class CachedCatalogItem extends DataClass
     stockUom,
     salesUom,
     isStockItem,
+    disabled,
     hasBatchNo,
     hasSerialNo,
     image,
@@ -2089,6 +2126,7 @@ class CachedCatalogItem extends DataClass
           other.stockUom == this.stockUom &&
           other.salesUom == this.salesUom &&
           other.isStockItem == this.isStockItem &&
+          other.disabled == this.disabled &&
           other.hasBatchNo == this.hasBatchNo &&
           other.hasSerialNo == this.hasSerialNo &&
           other.image == this.image &&
@@ -2104,6 +2142,7 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
   final Value<String?> stockUom;
   final Value<String?> salesUom;
   final Value<bool> isStockItem;
+  final Value<bool> disabled;
   final Value<bool> hasBatchNo;
   final Value<bool> hasSerialNo;
   final Value<String?> image;
@@ -2118,6 +2157,7 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
     this.stockUom = const Value.absent(),
     this.salesUom = const Value.absent(),
     this.isStockItem = const Value.absent(),
+    this.disabled = const Value.absent(),
     this.hasBatchNo = const Value.absent(),
     this.hasSerialNo = const Value.absent(),
     this.image = const Value.absent(),
@@ -2133,6 +2173,7 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
     this.stockUom = const Value.absent(),
     this.salesUom = const Value.absent(),
     required bool isStockItem,
+    this.disabled = const Value.absent(),
     required bool hasBatchNo,
     required bool hasSerialNo,
     this.image = const Value.absent(),
@@ -2155,6 +2196,7 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
     Expression<String>? stockUom,
     Expression<String>? salesUom,
     Expression<bool>? isStockItem,
+    Expression<bool>? disabled,
     Expression<bool>? hasBatchNo,
     Expression<bool>? hasSerialNo,
     Expression<String>? image,
@@ -2170,6 +2212,7 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
       if (stockUom != null) 'stock_uom': stockUom,
       if (salesUom != null) 'sales_uom': salesUom,
       if (isStockItem != null) 'is_stock_item': isStockItem,
+      if (disabled != null) 'disabled': disabled,
       if (hasBatchNo != null) 'has_batch_no': hasBatchNo,
       if (hasSerialNo != null) 'has_serial_no': hasSerialNo,
       if (image != null) 'image': image,
@@ -2187,6 +2230,7 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
     Value<String?>? stockUom,
     Value<String?>? salesUom,
     Value<bool>? isStockItem,
+    Value<bool>? disabled,
     Value<bool>? hasBatchNo,
     Value<bool>? hasSerialNo,
     Value<String?>? image,
@@ -2202,6 +2246,7 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
       stockUom: stockUom ?? this.stockUom,
       salesUom: salesUom ?? this.salesUom,
       isStockItem: isStockItem ?? this.isStockItem,
+      disabled: disabled ?? this.disabled,
       hasBatchNo: hasBatchNo ?? this.hasBatchNo,
       hasSerialNo: hasSerialNo ?? this.hasSerialNo,
       image: image ?? this.image,
@@ -2232,6 +2277,9 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
     }
     if (isStockItem.present) {
       map['is_stock_item'] = Variable<bool>(isStockItem.value);
+    }
+    if (disabled.present) {
+      map['disabled'] = Variable<bool>(disabled.value);
     }
     if (hasBatchNo.present) {
       map['has_batch_no'] = Variable<bool>(hasBatchNo.value);
@@ -2266,6 +2314,7 @@ class CachedCatalogItemsCompanion extends UpdateCompanion<CachedCatalogItem> {
           ..write('stockUom: $stockUom, ')
           ..write('salesUom: $salesUom, ')
           ..write('isStockItem: $isStockItem, ')
+          ..write('disabled: $disabled, ')
           ..write('hasBatchNo: $hasBatchNo, ')
           ..write('hasSerialNo: $hasSerialNo, ')
           ..write('image: $image, ')
@@ -5931,6 +5980,7 @@ typedef $$CachedCatalogItemsTableCreateCompanionBuilder =
       Value<String?> stockUom,
       Value<String?> salesUom,
       required bool isStockItem,
+      Value<bool> disabled,
       required bool hasBatchNo,
       required bool hasSerialNo,
       Value<String?> image,
@@ -5947,6 +5997,7 @@ typedef $$CachedCatalogItemsTableUpdateCompanionBuilder =
       Value<String?> stockUom,
       Value<String?> salesUom,
       Value<bool> isStockItem,
+      Value<bool> disabled,
       Value<bool> hasBatchNo,
       Value<bool> hasSerialNo,
       Value<String?> image,
@@ -5992,6 +6043,11 @@ class $$CachedCatalogItemsTableFilterComposer
 
   ColumnFilters<bool> get isStockItem => $composableBuilder(
     column: $table.isStockItem,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get disabled => $composableBuilder(
+    column: $table.disabled,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6065,6 +6121,11 @@ class $$CachedCatalogItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get disabled => $composableBuilder(
+    column: $table.disabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get hasBatchNo => $composableBuilder(
     column: $table.hasBatchNo,
     builder: (column) => ColumnOrderings(column),
@@ -6124,6 +6185,9 @@ class $$CachedCatalogItemsTableAnnotationComposer
     column: $table.isStockItem,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get disabled =>
+      $composableBuilder(column: $table.disabled, builder: (column) => column);
 
   GeneratedColumn<bool> get hasBatchNo => $composableBuilder(
     column: $table.hasBatchNo,
@@ -6196,6 +6260,7 @@ class $$CachedCatalogItemsTableTableManager
                 Value<String?> stockUom = const Value.absent(),
                 Value<String?> salesUom = const Value.absent(),
                 Value<bool> isStockItem = const Value.absent(),
+                Value<bool> disabled = const Value.absent(),
                 Value<bool> hasBatchNo = const Value.absent(),
                 Value<bool> hasSerialNo = const Value.absent(),
                 Value<String?> image = const Value.absent(),
@@ -6210,6 +6275,7 @@ class $$CachedCatalogItemsTableTableManager
                 stockUom: stockUom,
                 salesUom: salesUom,
                 isStockItem: isStockItem,
+                disabled: disabled,
                 hasBatchNo: hasBatchNo,
                 hasSerialNo: hasSerialNo,
                 image: image,
@@ -6226,6 +6292,7 @@ class $$CachedCatalogItemsTableTableManager
                 Value<String?> stockUom = const Value.absent(),
                 Value<String?> salesUom = const Value.absent(),
                 required bool isStockItem,
+                Value<bool> disabled = const Value.absent(),
                 required bool hasBatchNo,
                 required bool hasSerialNo,
                 Value<String?> image = const Value.absent(),
@@ -6240,6 +6307,7 @@ class $$CachedCatalogItemsTableTableManager
                 stockUom: stockUom,
                 salesUom: salesUom,
                 isStockItem: isStockItem,
+                disabled: disabled,
                 hasBatchNo: hasBatchNo,
                 hasSerialNo: hasSerialNo,
                 image: image,

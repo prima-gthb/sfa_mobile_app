@@ -35,6 +35,7 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
   bool _loading = false;
   String? _error;
   String _query = '';
+  bool _activeOnly = true;
   StockSearchResult? _result;
 
   @override
@@ -52,9 +53,16 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
 
   void _onChanged(String value) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 350), () {
+    _debounce = Timer(const Duration(milliseconds: 300), () {
       _runSearch(value.trim());
     });
+  }
+
+  void _onActiveOnlyChanged(bool value) {
+    if (value == _activeOnly) return;
+    _debounce?.cancel();
+    setState(() => _activeOnly = value);
+    _runSearch(_searchController.text.trim());
   }
 
   Future<void> _runSearch(String term) async {
@@ -69,6 +77,7 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
             query: term,
             customer: widget.customer,
             warehouse: widget.warehouse,
+            activeOnly: _activeOnly,
           );
       if (!mounted) return;
       setState(() => _result = result);
@@ -131,6 +140,17 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
                         },
                       ),
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: SwitchListTile(
+              key: const Key('stockActiveOnlySwitch'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Hanya produk aktif'),
+              value: _activeOnly,
+              onChanged: _onActiveOnlyChanged,
             ),
           ),
           if (widget.customer == null && widget.warehouse == null)
@@ -196,6 +216,12 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
 
   void _onItemTap(StockItem item) {
     if (widget.pickMode) {
+      if (item.disabled) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Item nonaktif tidak dapat ditambahkan.')),
+        );
+        return;
+      }
       context.pop<StockItem>(item);
       return;
     }
@@ -244,6 +270,13 @@ class _StockItemTile extends StatelessWidget {
             Text(
               '${item.itemCode} • Tersedia ${formatQty(item.availableQty)} ${item.displayUom}',
             ),
+            if (item.disabled) ...[
+              const SizedBox(height: 4),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: StatusChip(label: 'Nonaktif', color: Colors.red),
+              ),
+            ],
             if (price != null) ...[
               const SizedBox(height: 2),
               Row(
@@ -292,7 +325,10 @@ class _StockItemTile extends StatelessWidget {
           ],
         ),
         trailing: pickMode
-            ? const Icon(Icons.add_circle_outline)
+            ? Icon(
+                item.disabled ? Icons.block : Icons.add_circle_outline,
+                color: item.disabled ? Colors.grey : null,
+              )
             : const Icon(Icons.chevron_right),
       ),
     );
@@ -338,6 +374,7 @@ class _StockItemDetailSheetState extends ConsumerState<StockItemDetailSheet> {
             customer: widget.customer,
             qty: _qty,
             uom: _uom,
+            activeOnly: !_item.disabled,
           );
       if (!mounted) return;
       setState(() {
@@ -367,9 +404,17 @@ class _StockItemDetailSheetState extends ConsumerState<StockItemDetailSheet> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           children: [
-            Text(
-              _item.itemName,
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _item.itemName,
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                if (_item.disabled)
+                  const StatusChip(label: 'Nonaktif', color: Colors.red),
+              ],
             ),
             Text('${_item.itemCode} • ${_item.stockUom ?? '-'}'),
             if (_loading) const Padding(
@@ -466,7 +511,11 @@ class _StockItemDetailSheetState extends ConsumerState<StockItemDetailSheet> {
                         ],
                       ),
                     ] else
-                      const Text('Harga belum tersedia offline'),
+                      Text(
+                        _item.disabled
+                            ? 'Harga tidak tersedia untuk item nonaktif'
+                            : 'Harga belum tersedia offline',
+                      ),
                     if (price != null && price.hasDiscount)
                       Text(
                         'Diskon ${formatPercent(price.discountPercentage)} '

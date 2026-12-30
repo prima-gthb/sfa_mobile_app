@@ -105,6 +105,10 @@ class OrdersScreen extends ConsumerWidget {
                         label: 'Konflik ${syncState.conflictCount}',
                         color: Colors.deepOrange,
                       ),
+                      StatusChip(
+                        label: 'Review ${syncState.reviewCount}',
+                        color: Colors.amber.shade800,
+                      ),
                     ],
                   ),
                   if (syncState.lastError != null) ...[
@@ -269,11 +273,13 @@ class _OutboxTile extends ConsumerWidget {
     final color = switch (entry.status) {
       'conflict' => Colors.deepOrange,
       'failed' => Colors.red,
+      'review' => Colors.amber.shade800,
       _ => Colors.blueGrey,
     };
     final statusLabel = switch (entry.status) {
       'conflict' => 'Konflik',
       'failed' => 'Gagal',
+      'review' => 'Perlu Review',
       _ => 'Menunggu sinkron',
     };
     return Card(
@@ -288,6 +294,7 @@ class _OutboxTile extends ConsumerWidget {
                   switch (entry.status) {
                     'conflict' => Icons.compare_arrows,
                     'failed' => Icons.error_outline,
+                    'review' => Icons.warning_amber_rounded,
                     _ => Icons.schedule_send,
                   },
                   color: color,

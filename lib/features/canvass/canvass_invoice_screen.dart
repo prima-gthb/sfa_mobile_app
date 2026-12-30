@@ -74,6 +74,12 @@ class _CanvassInvoiceScreenState extends ConsumerState<CanvassInvoiceScreen> {
       Uri(path: '/stock', queryParameters: query).toString(),
     );
     if (picked == null || !mounted) return;
+    if (picked.disabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Item nonaktif tidak dapat ditambahkan.')),
+      );
+      return;
+    }
     setState(() {
       _lines.add(_CartLine(item: picked));
     });
