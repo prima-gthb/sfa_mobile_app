@@ -54,8 +54,25 @@ class OutletRepository {
     }
   }
 
-  Future<OutletDetail> getOutletDetail(String customer) async =>
-      await _api.outletDetail(customer);
+  Future<OutletDetail> getOutletDetail(String customer) async {
+    final owner = _owner;
+    try {
+      final detail = await _api.outletDetail(customer);
+      if (owner != null) {
+        await _db.cacheOutletDetail(detail, owner: owner);
+        if (detail.outlet.name.isNotEmpty) {
+          await _db.cacheOutlets([detail.outlet], owner: owner);
+        }
+      }
+      return detail;
+    } on ApiException {
+      if (owner != null) {
+        final cached = await _db.getCachedOutletDetail(customer, owner: owner);
+        if (cached != null) return cached;
+      }
+      rethrow;
+    }
+  }
 
   Future<List<Outlet>> nearby({
     required double latitude,

@@ -10,6 +10,7 @@ import '../../core/config/app_config.dart';
 import '../../core/config_providers.dart';
 import '../../core/geo/location_service.dart';
 import '../../core/media/photo_service.dart';
+import '../../core/models/visit.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/providers.dart';
 import '../../core/utils/format.dart';
@@ -219,6 +220,31 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
                     ? 'checkin_$_uuid.jpg'
                     : null,
           );
+      final outletName = ref
+              .read(outletDetailProvider(widget.customer))
+              .asData
+              ?.value
+              .outlet
+              .customerName ??
+          widget.customer;
+      final localVisit = Visit(
+        name: _uuid,
+        uuid: _uuid,
+        customer: widget.customer,
+        customerName: outletName,
+        status: 'Checked In',
+        geoStatus: 'Menunggu Sinkron',
+        checkinTime: location.timestamp,
+        checkinLatitude: location.latitude,
+        checkinLongitude: location.longitude,
+        checkinAccuracy: location.accuracy,
+        checkinPhoto: _uploadedPhotoUrl,
+        routePlanStop: widget.routePlanStop,
+        notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+      );
+      await ref.read(visitRepositoryProvider).cacheVisit(localVisit);
+      ref.invalidate(visitsProvider);
+      ref.invalidate(todayRouteProvider);
       await ref.read(syncControllerProvider.notifier).notifyLocalChange();
     } catch (e) {
       if (mounted) setState(() => _error = 'Gagal menyimpan antrean offline: $e');
@@ -231,7 +257,7 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Check-in Tersimpan Offline'),
         content: const Text(
-          'Lokasi dan selfie tersimpan di perangkat. Check-in akan disinkronkan otomatis saat online.',
+          'Lokasi dan selfie tersimpan di perangkat. Anda tetap dapat membuat order dan check-out offline. Data akan disinkronkan otomatis saat online.',
         ),
         actions: [
           FilledButton(
@@ -242,7 +268,7 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
       ),
     );
     if (!mounted) return;
-    context.go('/home');
+    context.pushReplacement('/visit/${Uri.encodeComponent(_uuid)}');
   }
 
   double? _distanceToOutlet(double? lat, double? lng) {

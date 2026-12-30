@@ -62,6 +62,9 @@ class Visit {
   bool get isCheckedIn => status == 'Checked In';
   bool get isCompleted => status == 'Completed';
 
+  /// Kunjungan lokal belum punya nama server; `name` sama dengan UUID.
+  bool get isLocal => uuid != null && uuid!.isNotEmpty && name == uuid;
+
   factory Visit.fromJson(Map<String, dynamic> json) => Visit(
         name: asString(json['name']) ?? '',
         uuid: asString(json['uuid']),

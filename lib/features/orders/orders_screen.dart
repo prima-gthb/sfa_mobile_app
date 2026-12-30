@@ -271,7 +271,11 @@ class _OutboxTile extends ConsumerWidget {
       case 'visit_checkin':
         return 'Check-in ${payload['customer'] ?? ''}';
       case 'visit_checkout':
-        return 'Check-out ${payload['name'] ?? ''}';
+        return 'Check-out ${payload['name'] ?? payload['uuid'] ?? ''}';
+      case 'attendance_checkin':
+        return 'Absen Masuk';
+      case 'attendance_checkout':
+        return 'Absen Pulang';
       case 'geo_tag':
         return 'Geo-tag ${payload['customer'] ?? ''}';
       case 'outlet_request':

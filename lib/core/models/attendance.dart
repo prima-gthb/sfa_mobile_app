@@ -27,6 +27,15 @@ class AttendanceLog {
         latitude: asDouble(json['latitude']),
         longitude: asDouble(json['longitude']),
       );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'log_type': logType,
+        'time': time?.toIso8601String(),
+        'device_id': deviceId,
+        'latitude': latitude,
+        'longitude': longitude,
+      };
 }
 
 class AttendanceStatus {
@@ -60,4 +69,11 @@ class AttendanceStatus {
           .toList(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'clocked_in': clockedIn,
+        'employee': employee,
+        'last_log': lastLog?.toJson(),
+        'today_logs': todayLogs.map((e) => e.toJson()).toList(),
+      };
 }

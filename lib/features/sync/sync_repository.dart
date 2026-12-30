@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/db/app_database.dart';
 import '../../core/db/owner_scope.dart';
+import '../../core/models/sales_order.dart';
 import '../../core/models/sync.dart';
 import '../../core/models/visit.dart';
 import '../../core/network/api_exception.dart';
@@ -24,6 +25,20 @@ class SyncPushReport {
   final SyncPushResult? result;
   final String? networkError;
   final int entriesProcessed;
+}
+
+class _PushBatchOutcome {
+  const _PushBatchOutcome({
+    this.result,
+    this.networkError,
+    this.processed = 0,
+    this.apiFailure = false,
+  });
+
+  final SyncPushResult? result;
+  final String? networkError;
+  final int processed;
+  final bool apiFailure;
 }
 
 class SyncRepository {
@@ -159,11 +174,130 @@ class SyncRepository {
     final owner = _requireOwner();
     final due = await _db.getDueOutboxEntries(DateTime.now(), owner: owner);
     if (due.isEmpty) return const SyncPushReport();
+
+    final visitEntries =
+        due.where((e) => e.opType == 'visit_checkin').toList();
+    final results = <SyncOperationResult>[];
+    var total = 0;
+    var success = 0;
+    var exists = 0;
+    var conflict = 0;
+    var failed = 0;
+    var entriesProcessed = 0;
+    String? networkError;
+    var serverResponded = false;
+    final syncUuid = const Uuid().v4();
+
+    if (visitEntries.isNotEmpty) {
+      final outcome = await _pushBatch(
+        visitEntries,
+        owner: owner,
+        maxRetries: maxRetries,
+        syncUuid: syncUuid,
+      );
+      entriesProcessed += outcome.processed;
+      networkError ??= outcome.networkError;
+      if (outcome.apiFailure) {
+        for (final entry in due.where((e) => e.opType != 'visit_checkin')) {
+          await _markRetry(entry, maxRetries, outcome.networkError ?? 'Gagal sinkron.');
+        }
+        return SyncPushReport(
+          networkError: outcome.networkError,
+          entriesProcessed: entriesProcessed,
+        );
+      }
+      if (outcome.result != null) {
+        serverResponded = true;
+        final r = outcome.result!;
+        results.addAll(r.results);
+        total += r.total;
+        success += r.success;
+        exists += r.exists;
+        conflict += r.conflict;
+        failed += r.failed;
+      }
+      final mapping = await _buildVisitMapping(owner, visitEntries, outcome.result);
+      if (mapping.isNotEmpty) {
+        await _remapVisitReferences(owner, mapping);
+      }
+    }
+
+    final pendingVisitRefs = await _unresolvedVisitRefs(owner);
+    final remainingDue = await _db.getDueOutboxEntries(DateTime.now(), owner: owner);
+    final phaseTwo = <SyncOutboxEntry>[];
+    for (final entry in remainingDue) {
+      if (entry.opType == 'visit_checkin') continue;
+      if (_referencesLocalVisit(entry, pendingVisitRefs)) continue;
+      phaseTwo.add(entry);
+    }
+
+    if (phaseTwo.isNotEmpty) {
+      final outcome = await _pushBatch(
+        phaseTwo,
+        owner: owner,
+        maxRetries: maxRetries,
+        syncUuid: syncUuid,
+      );
+      entriesProcessed += outcome.processed;
+      networkError ??= outcome.networkError;
+      if (outcome.result != null) {
+        serverResponded = true;
+        final r = outcome.result!;
+        results.addAll(r.results);
+        total += r.total;
+        success += r.success;
+        exists += r.exists;
+        conflict += r.conflict;
+        failed += r.failed;
+      }
+    }
+
+    if (!serverResponded) {
+      return SyncPushReport(
+        networkError: networkError,
+        entriesProcessed: entriesProcessed,
+      );
+    }
+
+    final combined = SyncPushResult(
+      results: results,
+      total: total,
+      success: success,
+      exists: exists,
+      conflict: conflict,
+      failed: failed,
+    );
+    if (entriesProcessed > 0) {
+      await _writeSyncLog(
+        combined,
+        syncUuid: syncUuid,
+        deviceId: deviceId,
+        appVersion: appVersion,
+      );
+      await _db.setKv(
+        'sync_last_push_at',
+        DateTime.now().toIso8601String(),
+        owner: owner,
+      );
+    }
+    return SyncPushReport(
+      result: combined,
+      networkError: networkError,
+      entriesProcessed: entriesProcessed,
+    );
+  }
+
+  Future<_PushBatchOutcome> _pushBatch(
+    List<SyncOutboxEntry> entries, {
+    required OwnerScope owner,
+    required int maxRetries,
+    required String syncUuid,
+  }) async {
     final operations = <Map<String, dynamic>>[];
     final entriesByUuid = <String, SyncOutboxEntry>{};
     String? networkError;
 
-    for (final entry in due) {
+    for (final entry in entries) {
       Map<String, dynamic> payload;
       try {
         payload = Map<String, dynamic>.from(
@@ -209,10 +343,9 @@ class SyncRepository {
     }
 
     if (operations.isEmpty) {
-      return SyncPushReport(networkError: networkError);
+      return _PushBatchOutcome(networkError: networkError);
     }
 
-    final syncUuid = const Uuid().v4();
     SyncPushResult result;
     try {
       result = await _api.syncPush(operations, syncUuid: syncUuid);
@@ -220,17 +353,19 @@ class SyncRepository {
       for (final entry in entriesByUuid.values) {
         await _markRetry(entry, maxRetries, e.message);
       }
-      return SyncPushReport(
+      return _PushBatchOutcome(
         networkError: e.message,
-        entriesProcessed: entriesByUuid.length,
+        processed: entriesByUuid.length,
+        apiFailure: true,
       );
     } catch (e) {
       for (final entry in entriesByUuid.values) {
         await _markRetry(entry, maxRetries, e.toString());
       }
-      return SyncPushReport(
+      return _PushBatchOutcome(
         networkError: e.toString(),
-        entriesProcessed: entriesByUuid.length,
+        processed: entriesByUuid.length,
+        apiFailure: true,
       );
     }
 
@@ -251,14 +386,7 @@ class SyncRepository {
       if (opResult.isSuccess) {
         final order = opResult.orderResult?.order;
         final data = opResult.data;
-        final serverName =
-            order?.name ??
-            (data?['order'] as Map?)?['name']?.toString() ??
-            (data?['payment'] as Map?)?['name']?.toString() ??
-            (data?['invoice'] as Map?)?['name']?.toString() ??
-            (data?['stock_entry'] as Map?)?['name']?.toString() ??
-            (data?['session'] as Map?)?['name']?.toString() ??
-            data?['name']?.toString();
+        final serverName = _extractServerName(order, data);
         await _db.updateOutboxEntry(
           uuid,
           owner: owner,
@@ -281,13 +409,7 @@ class SyncRepository {
       } else if (opResult.isConflict) {
         final serverOrder = opResult.orderResult?.order;
         final conflictData = opResult.data;
-        final conflictName =
-            serverOrder?.name ??
-            (conflictData?['order'] as Map?)?['name']?.toString() ??
-            (conflictData?['payment'] as Map?)?['name']?.toString() ??
-            (conflictData?['invoice'] as Map?)?['name']?.toString() ??
-            (conflictData?['stock_entry'] as Map?)?['name']?.toString() ??
-            (conflictData?['session'] as Map?)?['name']?.toString();
+        final conflictName = _extractServerName(serverOrder, conflictData);
         await _db.updateOutboxEntry(
           uuid,
           owner: owner,
@@ -311,6 +433,153 @@ class SyncRepository {
       }
     }
 
+    return _PushBatchOutcome(
+      result: result,
+      networkError: networkError,
+      processed: entriesByUuid.length,
+    );
+  }
+
+  String? _extractServerName(SalesOrder? order, Map<String, dynamic>? data) =>
+      order?.name ??
+      (data?['order'] as Map?)?['name']?.toString() ??
+      (data?['payment'] as Map?)?['name']?.toString() ??
+      (data?['invoice'] as Map?)?['name']?.toString() ??
+      (data?['stock_entry'] as Map?)?['name']?.toString() ??
+      (data?['session'] as Map?)?['name']?.toString() ??
+      data?['name']?.toString();
+
+  Future<Map<String, String>> _buildVisitMapping(
+    OwnerScope owner,
+    List<SyncOutboxEntry> entries,
+    SyncPushResult? result,
+  ) async {
+    if (result == null) return const {};
+    final byUuid = {for (final row in result.results) row.opUuid: row};
+    final mapping = <String, String>{};
+    for (final entry in entries) {
+      final opResult = byUuid[entry.opUuid];
+      if (opResult == null || !opResult.isSuccess) continue;
+      final serverName = _extractServerName(null, opResult.data);
+      if (serverName == null || serverName.isEmpty) continue;
+      final localUuid = _payloadUuid(entry.payloadJson) ?? entry.opUuid;
+      if (serverName == localUuid) continue;
+      mapping[localUuid] = serverName;
+      if (entry.opUuid != localUuid) mapping[entry.opUuid] = serverName;
+      await _db.removeCachedVisit(localUuid, owner: owner);
+      if (entry.opUuid != localUuid) {
+        await _db.removeCachedVisit(entry.opUuid, owner: owner);
+      }
+    }
+    return mapping;
+  }
+
+  String? _payloadUuid(String payloadJson) {
+    try {
+      final payload = Map<String, dynamic>.from(jsonDecode(payloadJson) as Map);
+      final uuid = payload['uuid']?.toString();
+      return uuid == null || uuid.isEmpty ? null : uuid;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _remapVisitReferences(
+    OwnerScope owner,
+    Map<String, String> mapping,
+  ) async {
+    final entries = await _db.getOutboxEntries(
+      owner: owner,
+      statuses: const ['pending', 'failed', 'review'],
+    );
+    for (final entry in entries) {
+      if (entry.opType == 'visit_checkin') continue;
+      Map<String, dynamic> payload;
+      try {
+        payload = Map<String, dynamic>.from(
+          jsonDecode(entry.payloadJson) as Map,
+        );
+      } catch (_) {
+        continue;
+      }
+      var changed = false;
+      for (final key in const ['store_visit', 'visit']) {
+        final value = payload[key]?.toString();
+        if (value != null && mapping.containsKey(value)) {
+          payload[key] = mapping[value];
+          changed = true;
+        }
+      }
+      if (entry.opType == 'visit_checkout') {
+        final name = payload['name']?.toString();
+        if (name != null && mapping.containsKey(name)) {
+          payload['name'] = mapping[name];
+          changed = true;
+        }
+        final uuid = payload['uuid']?.toString();
+        if (uuid != null && mapping.containsKey(uuid)) {
+          payload['name'] = mapping[uuid];
+          payload.remove('uuid');
+          changed = true;
+        }
+      }
+      if (!changed) continue;
+      await _db.updateOutboxEntry(
+        entry.opUuid,
+        owner: owner,
+        payloadJson: Value(jsonEncode(payload)),
+      );
+    }
+  }
+
+  Future<Set<String>> _unresolvedVisitRefs(OwnerScope owner) async {
+    final refs = <String>{};
+    final entries = await _db.getOutboxEntries(
+      owner: owner,
+      statuses: const ['pending', 'failed', 'review', 'conflict'],
+    );
+    for (final entry in entries) {
+      if (entry.opType != 'visit_checkin') continue;
+      refs.add(entry.opUuid);
+      final uuid = _payloadUuid(entry.payloadJson);
+      if (uuid != null) refs.add(uuid);
+    }
+    final cachedVisits = await _db.getCachedVisits(owner: owner);
+    for (final visit in cachedVisits) {
+      if (visit.isLocal) refs.add(visit.name);
+    }
+    return refs;
+  }
+
+  bool _referencesLocalVisit(SyncOutboxEntry entry, Set<String> refs) {
+    if (refs.isEmpty) return false;
+    Map<String, dynamic> payload;
+    try {
+      payload = Map<String, dynamic>.from(jsonDecode(entry.payloadJson) as Map);
+    } catch (_) {
+      return false;
+    }
+    for (final key in const ['store_visit', 'visit']) {
+      final value = payload[key]?.toString();
+      if (value != null && refs.contains(value)) return true;
+    }
+    if (entry.opType == 'visit_checkout') {
+      final name = payload['name']?.toString();
+      final uuid = payload['uuid']?.toString();
+      if ((name != null && refs.contains(name)) ||
+          (uuid != null && refs.contains(uuid))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _writeSyncLog(
+    SyncPushResult result, {
+    required String syncUuid,
+    String? deviceId,
+    String? appVersion,
+  }) async {
     final failedTotal = result.failed + result.conflict;
     final status = failedTotal == 0
         ? 'Success'
@@ -330,12 +599,6 @@ class SyncRepository {
     } catch (_) {
       // Sync Log bersifat best-effort; hasil lokal sudah tersimpan.
     }
-    await _db.setKv(
-      'sync_last_push_at',
-      DateTime.now().toIso8601String(),
-      owner: owner,
-    );
-    return SyncPushReport(result: result, entriesProcessed: operations.length);
   }
 
   Future<void> _markRetry(
@@ -394,6 +657,22 @@ class SyncRepository {
       nextAttemptAt: const Value(null),
       serverName: Value(entry?.serverName),
     );
+    final serverName = entry?.serverName;
+    if (entry?.opType == 'visit_checkin' &&
+        serverName != null &&
+        serverName.isNotEmpty) {
+      final localUuid = _payloadUuid(entry!.payloadJson) ?? entry.opUuid;
+      if (serverName != localUuid) {
+        await _db.removeCachedVisit(localUuid, owner: owner);
+        if (entry.opUuid != localUuid) {
+          await _db.removeCachedVisit(entry.opUuid, owner: owner);
+        }
+        await _remapVisitReferences(owner, {
+          localUuid: serverName,
+          if (entry.opUuid != localUuid) entry.opUuid: serverName,
+        });
+      }
+    }
   }
 
   Future<void> discardEntry(String opUuid) =>

@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../models/outlet.dart';
 import '../models/sales_order.dart';
 import '../models/stock.dart';
+import '../models/today_route.dart';
 import '../models/visit.dart';
 import 'owner_scope.dart';
 
@@ -166,6 +167,28 @@ class SyncOutboxEntries extends Table {
   Set<Column> get primaryKey => {ownerServer, ownerUser, opUuid};
 }
 
+class CachedOutletDetails extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
+  TextColumn get customer => text()();
+  TextColumn get payloadJson => text()();
+  DateTimeColumn get syncedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {ownerServer, ownerUser, customer};
+}
+
+class CachedTodayRoutes extends Table {
+  TextColumn get ownerServer => text().withDefault(const Constant(''))();
+  TextColumn get ownerUser => text().withDefault(const Constant(''))();
+  TextColumn get dateKey => text()();
+  TextColumn get payloadJson => text()();
+  DateTimeColumn get syncedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {ownerServer, ownerUser, dateKey};
+}
+
 class CachedStockOfferEntry {
   const CachedStockOfferEntry({required this.item, required this.syncedAt});
   final StockItem item;
@@ -183,6 +206,8 @@ class CachedStockOfferEntry {
     CachedStockOffers,
     CachedOrders,
     SyncOutboxEntries,
+    CachedOutletDetails,
+    CachedTodayRoutes,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -191,7 +216,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -407,6 +432,18 @@ class AppDatabase extends _$AppDatabase {
           ))
           .go();
       await (delete(syncOutboxEntries)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(cachedOutletDetails)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user),
+          ))
+          .go();
+      await (delete(cachedTodayRoutes)..where(
             (t) =>
                 t.ownerServer.equals(owner.server) &
                 t.ownerUser.equals(owner.user),
@@ -1040,6 +1077,7 @@ class AppDatabase extends _$AppDatabase {
     String opUuid, {
     required OwnerScope owner,
     Value<String>? status,
+    Value<String>? payloadJson,
     Value<int>? attempts,
     Value<String?>? lastError,
     Value<String?>? serverName,
@@ -1055,6 +1093,7 @@ class AppDatabase extends _$AppDatabase {
         ))
         .write(
           SyncOutboxEntriesCompanion(
+            payloadJson: payloadJson ?? const Value.absent(),
             status: status ?? const Value.absent(),
             attempts: attempts ?? const Value.absent(),
             lastError: lastError ?? const Value.absent(),
@@ -1098,6 +1137,124 @@ class AppDatabase extends _$AppDatabase {
 
   Future<int> activeOutboxCount(OwnerScope owner) =>
       outboxCount(owner: owner, statuses: activeOutboxStatuses);
+
+  Future<void> cacheOutletDetail(
+    OutletDetail detail, {
+    required OwnerScope owner,
+    DateTime? syncedAt,
+  }) async {
+    final name = detail.outlet.name;
+    if (name.isEmpty) return;
+    final now = syncedAt ?? DateTime.now();
+    await into(cachedOutletDetails).insertOnConflictUpdate(
+      CachedOutletDetailsCompanion.insert(
+        ownerServer: Value(owner.server),
+        ownerUser: Value(owner.user),
+        customer: name,
+        payloadJson: jsonEncode(detail.toJson()),
+        syncedAt: now,
+      ),
+    );
+  }
+
+  Future<OutletDetail?> getCachedOutletDetail(
+    String customer, {
+    required OwnerScope owner,
+  }) async {
+    final row = await (select(cachedOutletDetails)
+          ..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user) &
+                t.customer.equals(customer),
+          ))
+        .getSingleOrNull();
+    if (row == null) return null;
+    try {
+      return OutletDetail.fromJson(
+        jsonDecode(row.payloadJson) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> cacheTodayRoute(
+    TodayRoute route, {
+    required OwnerScope owner,
+    DateTime? syncedAt,
+  }) async {
+    final now = syncedAt ?? DateTime.now();
+    final key = _dateKey(route.date ?? now);
+    await into(cachedTodayRoutes).insertOnConflictUpdate(
+      CachedTodayRoutesCompanion.insert(
+        ownerServer: Value(owner.server),
+        ownerUser: Value(owner.user),
+        dateKey: key,
+        payloadJson: jsonEncode(route.toJson()),
+        syncedAt: now,
+      ),
+    );
+  }
+
+  Future<TodayRoute?> getCachedTodayRoute({
+    required OwnerScope owner,
+    required DateTime date,
+  }) async {
+    final key = _dateKey(date);
+    final row = await (select(cachedTodayRoutes)
+          ..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user) &
+                t.dateKey.equals(key),
+          ))
+        .getSingleOrNull();
+    if (row == null) return null;
+    try {
+      return TodayRoute.fromJson(
+        jsonDecode(row.payloadJson) as Map<String, dynamic>,
+        fetchedAt: row.syncedAt,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Visit?> getCachedVisit(String name, {required OwnerScope owner}) async {
+    final row = await (select(cachedVisits)
+          ..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user) &
+                t.name.equals(name),
+          ))
+        .getSingleOrNull();
+    if (row == null) return null;
+    try {
+      return Visit.fromJson(jsonDecode(row.payloadJson) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> removeCachedVisit(String name, {required OwnerScope owner}) async {
+    await (delete(cachedVisits)
+          ..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user) &
+                t.name.equals(name),
+          ))
+        .go();
+  }
+
+  String _dateKey(DateTime date) {
+    final local = date.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
+  }
 
   Outlet _outletFromRow(CachedOutlet row) => Outlet(
     name: row.name,

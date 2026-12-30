@@ -322,3 +322,38 @@ Validasi Tahap 2: `flutter analyze` bersih; **89 test Flutter lulus**, termasuk 
 (320 dp skala 1.5 serta audit 320/360/412/840 dp dan landscape 640×360 pada skala 1.0/1.5),
 `sync_queue_error_test.dart` (pesan ramah + detail teknis antrean), dan test Cek Stok untuk tombol
 scan kamera serta scanner keyboard (Enter).
+
+## Tahap 3 (selesai) — mode offline
+
+- **Cache Drift schema v5**: tabel `CachedOutletDetails` (detail outlet + alamat/kontak per pemilik)
+  dan `CachedTodayRoutes` (rute hari ini per pemilik + tanggal); detail kunjungan memakai cache
+  `CachedVisits` yang sudah ada. Migrasi v4 → v5 hanya menambah tabel dan tidak menghapus antrean.
+  `OutletRepository.getOutletDetail`, `VisitRepository.todayRoute`, dan `VisitRepository.detail`
+  mengisi cache saat online dan memakai cache saat jaringan gagal; cache tetap ter-scope
+  `owner_server` + `owner_user`.
+- **Kunjungan lokal offline**: check-in offline membuat `Visit` lokal (`name == uuid`, status
+  `Checked In`, `geoStatus` `Menunggu Sinkron`), menyimpannya di cache, lalu membuka layar detail
+  kunjungan lokal. Tombol **Buat Order** mengirim UUID kunjungan lokal; check-out offline
+  langsung masuk antrean dengan referensi UUID kunjungan dan memperbarui cache lokal menjadi
+  `Completed` tanpa menunggu server.
+- **Sinkron dua fase dengan pemetaan UUID → nama server**: `SyncRepository.pushOutbox` mengirim
+  operasi `visit_checkin` lebih dulu, memetakan UUID kunjungan lokal ke nama `Store Visit` server,
+  memperbarui payload antrean turunan (`store_visit`, `visit`, `visit_checkout`) dari UUID ke nama
+  server, menghapus cache kunjungan lokal, lalu mengirim order/check-out. Operasi yang masih
+  merujuk kunjungan lokal yang belum tersinkron ditahan sampai fase berikutnya.
+- **Absensi offline**: `AttendanceRepository` mengantrekan `attendance_checkin`/`attendance_checkout`
+  saat jaringan gagal (UUID dikirim sebagai `op_uuid` + payload `uuid`), menyimpan waktu perangkat
+  pada `device_time`, dan menampilkan status/riwayat dari cache + overlay antrean lokal. Server
+  HRMS `Employee Checkin` menyimpan `custom_sfa_uuid` untuk anti-duplikat retry dan memakai waktu
+  perangkat (lihat README `sfa_mobile`).
+- **Perbaikan UI yang ditemukan saat audit 320 dp skala 1.5 pada detail kunjungan**: header kunjungan
+  tidak lagi memakai `ListTile.trailing` untuk `StatusChip` (dipindah ke kartu bertumpuk), dan
+  dropdown alasan tidak order memakai `isExpanded: true` + teks ellipsis sehingga tidak overflow.
+- Test baru Flutter: migrasi v4 → v5 tanpa kehilangan outbox, cache offline (outlet/rute/kunjungan/
+  riwayat absensi), sinkron dua fase + remap kunjungan lokal, penahanan operasi yang masih merujuk
+  kunjungan lokal belum tersinkron, antrean + overlay status absensi offline, serta widget test
+  320 dp skala 1.5 untuk check-in offline, Buat Order dengan UUID lokal, dan check-out offline.
+
+Validasi Tahap 3: `flutter analyze` bersih; **99 test Flutter lulus** (termasuk widget test 320 dp
+skala 1.5); **65 test server `sfa_mobile` lulus** pada seluruh modul test backend; custom field baru
+`Employee Checkin.custom_sfa_uuid` diterapkan lewat `bench migrate` (lihat README server).

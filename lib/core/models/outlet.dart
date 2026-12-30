@@ -143,6 +143,17 @@ class OutletAddress {
         pincode,
         country,
       ].whereType<String>().where((e) => e.isNotEmpty).join(', ');
+
+  Map<String, dynamic> toJson() => {
+        'address_line1': addressLine1,
+        'address_line2': addressLine2,
+        'city': city,
+        'state': state,
+        'pincode': pincode,
+        'country': country,
+        'phone': phone,
+        'email_id': emailId,
+      };
 }
 
 class OutletContact {
@@ -166,12 +177,21 @@ class OutletContact {
     final full = [first, last].where((e) => e.isNotEmpty).join(' ');
     return OutletContact(
       name: asString(json['name']),
-      fullName: full.isEmpty ? asString(json['name']) : full,
+      fullName: asString(json['full_name']) ??
+          (full.isEmpty ? asString(json['name']) : full),
       mobileNo: asString(json['mobile_no']),
       phone: asString(json['phone']),
       emailId: asString(json['email_id']),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'full_name': fullName,
+        'mobile_no': mobileNo,
+        'phone': phone,
+        'email_id': emailId,
+      };
 }
 
 class OutletDetail {
@@ -191,4 +211,10 @@ class OutletDetail {
       contact: contactJson is Map ? OutletContact.fromJson(asMap(contactJson)) : null,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'outlet': outlet.toJson(),
+        'address': address?.toJson(),
+        'contact': contact?.toJson(),
+      };
 }

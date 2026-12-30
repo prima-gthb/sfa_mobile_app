@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sfa_mobile/core/db/app_database.dart';
 import 'package:sfa_mobile/core/db/owner_scope.dart';
+import 'package:sfa_mobile/core/models/outlet.dart';
 
 import 'support/test_owner.dart';
 
@@ -88,7 +89,7 @@ void main() {
     );
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 5);
     // Baris lama belum berpemilik sampai diklaim oleh pemilik pertama yang login.
     expect(await db.getCachedCatalogItems(owner: testOwner), isEmpty);
     expect(await db.getOutboxEntries(owner: testOwner), isEmpty);
@@ -212,7 +213,7 @@ void main() {
       );
       addTearDown(db.close);
 
-      expect(db.schemaVersion, 4);
+      expect(db.schemaVersion, 5);
       await db.claimLegacyOwner(testOwner);
 
       final outbox = await db.getOutboxEntries(owner: testOwner);
@@ -234,6 +235,79 @@ void main() {
       expect(await db.getOutboxEntries(owner: otherOwner), isEmpty);
       await db.clearOwnerData(otherOwner);
       expect(await db.getOutboxEntries(owner: testOwner), hasLength(1));
+    },
+  );
+
+  test(
+    'migrasi schema v4 ke v5 menambah cache detail tanpa menghapus antrean',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'sfa_migration_v4_',
+      );
+      addTearDown(() async {
+        if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+      });
+      final file = File(p.join(tempDir.path, 'sfa_mobile.sqlite'));
+      final db = AppDatabase(
+        NativeDatabase(
+          file,
+          setup: (raw) {
+            raw.execute('''
+            CREATE TABLE sync_outbox_entries (
+              owner_server TEXT NOT NULL DEFAULT '',
+              owner_user TEXT NOT NULL DEFAULT '',
+              op_uuid TEXT NOT NULL,
+              op_type TEXT NOT NULL,
+              payload_json TEXT NOT NULL,
+              status TEXT NOT NULL,
+              attempts INTEGER NOT NULL,
+              last_error TEXT NULL,
+              server_name TEXT NULL,
+              conflict_json TEXT NULL,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL,
+              next_attempt_at INTEGER NULL,
+              photo_bytes BLOB NULL,
+              attachment_name TEXT NULL,
+              uploaded_photo_url TEXT NULL,
+              PRIMARY KEY (owner_server, owner_user, op_uuid)
+            )
+          ''');
+            raw.execute('''
+            INSERT INTO sync_outbox_entries (
+              owner_server, owner_user, op_uuid, op_type, payload_json,
+              status, attempts, created_at, updated_at
+            ) VALUES (
+              'https://example.test', 'sales@example.test', 'uid-1',
+              'sales_order', '{"uuid":"uid-1"}', 'pending', 0,
+              1735689600, 1735689600
+            )
+          ''');
+            raw.execute('PRAGMA user_version = 4');
+          },
+        ),
+      );
+      addTearDown(db.close);
+
+      expect(db.schemaVersion, 5);
+      final outbox = await db.getOutboxEntries(owner: testOwner);
+      expect(outbox, hasLength(1));
+      expect(outbox.single.opUuid, 'uid-1');
+      expect(await db.getCachedOutletDetail('CUST-1', owner: testOwner), isNull);
+      expect(
+        await db.getCachedTodayRoute(owner: testOwner, date: DateTime(2026, 2, 1)),
+        isNull,
+      );
+      await db.cacheOutletDetail(
+        const OutletDetail(
+          outlet: Outlet(name: 'CUST-1', customerName: 'Toko Makmur'),
+        ),
+        owner: testOwner,
+      );
+      expect(
+        (await db.getCachedOutletDetail('CUST-1', owner: testOwner))?.outlet.name,
+        'CUST-1',
+      );
     },
   );
 }

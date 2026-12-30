@@ -35,6 +35,18 @@ class RoutePlanHeader {
         totalOutlets: asInt(json['total_outlets']),
         totalDistanceKm: asDouble(json['total_distance_km']),
       );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'company': company,
+        'sales_person': salesPerson,
+        'week_start_date': weekStartDate?.toIso8601String(),
+        'week_end_date': weekEndDate?.toIso8601String(),
+        'week_of_month': weekOfMonth,
+        'status': status,
+        'total_outlets': totalOutlets,
+        'total_distance_km': totalDistanceKm,
+      };
 }
 
 class RouteStop {
@@ -83,6 +95,20 @@ class RouteStop {
 
   bool get hasActiveVisit => visit != null && visit!.isCheckedIn;
   bool get hasCompletedVisit => visit != null && visit!.isCompleted;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'customer': customer,
+        'customer_name': customerName,
+        'sequence': sequence,
+        'day_of_week': dayOfWeek,
+        'visit_date': visitDate?.toIso8601String(),
+        'latitude': latitude,
+        'longitude': longitude,
+        'status': status,
+        'distance_from_prev_km': distanceFromPrevKm,
+        'visit': visit?.toJson(),
+      };
 }
 
 class TodayRoute {
@@ -102,14 +128,24 @@ class TodayRoute {
 
   bool get hasPlan => routePlan != null;
 
-  factory TodayRoute.fromJson(Map<String, dynamic> json) {
+  factory TodayRoute.fromJson(
+    Map<String, dynamic> json, {
+    DateTime? fetchedAt,
+  }) {
     final planRaw = json['route_plan'];
     return TodayRoute(
       routePlan: planRaw is Map ? RoutePlanHeader.fromJson(asMap(planRaw)) : null,
       stops: asList(json['stops']).map((e) => RouteStop.fromJson(asMap(e))).toList(),
       date: asDateTime(json['date']),
       serverTime: asDateTime(json['server_time']),
-      fetchedAt: DateTime.now(),
+      fetchedAt: fetchedAt ?? DateTime.now(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'route_plan': routePlan?.toJson(),
+        'stops': stops.map((e) => e.toJson()).toList(),
+        'date': date?.toIso8601String(),
+        'server_time': serverTime?.toIso8601String(),
+      };
 }

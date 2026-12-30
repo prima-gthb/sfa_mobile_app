@@ -129,6 +129,10 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
       _error = null;
     });
     try {
+      if (visit.isLocal) {
+        await _queueCheckoutOffline(visit);
+        return;
+      }
       var photoUrl = _uploadedPhotoUrl;
       if (photoUrl == null && _watermarkedPhoto != null) {
         photoUrl = await ref.read(apiClientProvider).uploadFile(
@@ -189,7 +193,7 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
     final opUuid = const Uuid().v4();
     try {
       final payload = <String, dynamic>{
-        'name': visit.name,
+        if (visit.isLocal) 'uuid': visit.uuid! else 'name': visit.name,
         'latitude': location.latitude,
         'longitude': location.longitude,
         'accuracy': location.accuracy,
@@ -215,6 +219,28 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                     ? 'checkout_${visit.name}.jpg'
                     : null,
           );
+      if (visit.isLocal) {
+        final updated = Visit.fromJson({
+          ...visit.toJson(),
+          'status': 'Completed',
+          'checkout_time': location.timestamp.toIso8601String(),
+          'checkout_latitude': location.latitude,
+          'checkout_longitude': location.longitude,
+          'has_order': _hasOrder ? 1 : 0,
+          if (!_hasOrder && _noOrderReason != null)
+            'no_order_reason': _noOrderReason,
+          if (_reasonNotes.text.trim().isNotEmpty)
+            'no_order_notes': _reasonNotes.text.trim(),
+          if (_hasOrder && _salesOrder.text.trim().isNotEmpty)
+            'sales_order': _salesOrder.text.trim(),
+          if (_hasOrder && _salesInvoice.text.trim().isNotEmpty)
+            'sales_invoice': _salesInvoice.text.trim(),
+        });
+        await ref.read(visitRepositoryProvider).cacheVisit(updated);
+        ref.invalidate(visitDetailProvider(visit.name));
+        ref.invalidate(visitsProvider);
+        ref.invalidate(todayRouteProvider);
+      }
       await ref.read(syncControllerProvider.notifier).notifyLocalChange();
     } catch (e) {
       if (mounted) setState(() => _error = 'Gagal menyimpan antrean offline: $e');
@@ -268,20 +294,44 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.storefront)),
-            title: Text(
-              visit.customerName ?? visit.customer ?? '-',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            subtitle: Text('${visit.name} • ${visit.status ?? '-'}'),
-            trailing: StatusChip(
-              label: visit.geoStatus ?? '-',
-              color: visit.geoStatus == 'Within Radius'
-                  ? Colors.green
-                  : visit.geoStatus == 'Outside Radius'
-                      ? Colors.red
-                      : Colors.blueGrey,
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const CircleAvatar(child: Icon(Icons.storefront)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              visit.customerName ?? visit.customer ?? '-',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 4),
+                            Text('${visit.name} • ${visit.status ?? '-'}'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  StatusChip(
+                    label: visit.geoStatus ?? '-',
+                    color: visit.geoStatus == 'Within Radius'
+                        ? Colors.green
+                        : visit.geoStatus == 'Outside Radius'
+                            ? Colors.red
+                            : Colors.blueGrey,
+                  ),
+                ],
+              ),
             ),
           ),
           Card(
@@ -354,7 +404,7 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                   onPressed: () => context.push(
                     '/order-new?customer=${Uri.encodeQueryComponent(visit.customer!)}'
                     '&name=${Uri.encodeQueryComponent(visit.customerName ?? visit.customer!)}'
-                    '&visit=${Uri.encodeQueryComponent(visit.name)}',
+                    '&visit=${Uri.encodeQueryComponent(visit.isLocal ? visit.uuid! : visit.name)}',
                   ),
                   icon: const Icon(Icons.receipt_long_outlined),
                   label: const Text('Buat Order'),
@@ -486,13 +536,20 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                     ] else ...[
                       DropdownButtonFormField<String>(
                         initialValue: _noOrderReason,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Alasan tidak order',
                           prefixIcon: Icon(Icons.report_problem_outlined),
                         ),
                         items: [
                           for (final reason in config.visitNoOrderReasons)
-                            DropdownMenuItem(value: reason, child: Text(reason)),
+                            DropdownMenuItem(
+                              value: reason,
+                              child: Text(
+                                reason,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                         ],
                         onChanged: (value) => setState(() => _noOrderReason = value),
                       ),

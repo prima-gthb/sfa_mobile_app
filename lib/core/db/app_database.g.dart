@@ -6044,6 +6044,756 @@ class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
   }
 }
 
+class $CachedOutletDetailsTable extends CachedOutletDetails
+    with TableInfo<$CachedOutletDetailsTable, CachedOutletDetail> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CachedOutletDetailsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _customerMeta = const VerificationMeta(
+    'customer',
+  );
+  @override
+  late final GeneratedColumn<String> customer = GeneratedColumn<String>(
+    'customer',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _syncedAtMeta = const VerificationMeta(
+    'syncedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> syncedAt = GeneratedColumn<DateTime>(
+    'synced_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
+    customer,
+    payloadJson,
+    syncedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cached_outlet_details';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CachedOutletDetail> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
+    if (data.containsKey('customer')) {
+      context.handle(
+        _customerMeta,
+        customer.isAcceptableOrUnknown(data['customer']!, _customerMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_customerMeta);
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadJsonMeta);
+    }
+    if (data.containsKey('synced_at')) {
+      context.handle(
+        _syncedAtMeta,
+        syncedAt.isAcceptableOrUnknown(data['synced_at']!, _syncedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_syncedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerServer, ownerUser, customer};
+  @override
+  CachedOutletDetail map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CachedOutletDetail(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
+      customer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      syncedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}synced_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CachedOutletDetailsTable createAlias(String alias) {
+    return $CachedOutletDetailsTable(attachedDatabase, alias);
+  }
+}
+
+class CachedOutletDetail extends DataClass
+    implements Insertable<CachedOutletDetail> {
+  final String ownerServer;
+  final String ownerUser;
+  final String customer;
+  final String payloadJson;
+  final DateTime syncedAt;
+  const CachedOutletDetail({
+    required this.ownerServer,
+    required this.ownerUser,
+    required this.customer,
+    required this.payloadJson,
+    required this.syncedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
+    map['customer'] = Variable<String>(customer);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['synced_at'] = Variable<DateTime>(syncedAt);
+    return map;
+  }
+
+  CachedOutletDetailsCompanion toCompanion(bool nullToAbsent) {
+    return CachedOutletDetailsCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
+      customer: Value(customer),
+      payloadJson: Value(payloadJson),
+      syncedAt: Value(syncedAt),
+    );
+  }
+
+  factory CachedOutletDetail.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CachedOutletDetail(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
+      customer: serializer.fromJson<String>(json['customer']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      syncedAt: serializer.fromJson<DateTime>(json['syncedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
+      'customer': serializer.toJson<String>(customer),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'syncedAt': serializer.toJson<DateTime>(syncedAt),
+    };
+  }
+
+  CachedOutletDetail copyWith({
+    String? ownerServer,
+    String? ownerUser,
+    String? customer,
+    String? payloadJson,
+    DateTime? syncedAt,
+  }) => CachedOutletDetail(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
+    customer: customer ?? this.customer,
+    payloadJson: payloadJson ?? this.payloadJson,
+    syncedAt: syncedAt ?? this.syncedAt,
+  );
+  CachedOutletDetail copyWithCompanion(CachedOutletDetailsCompanion data) {
+    return CachedOutletDetail(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
+      customer: data.customer.present ? data.customer.value : this.customer,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      syncedAt: data.syncedAt.present ? data.syncedAt.value : this.syncedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CachedOutletDetail(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
+          ..write('customer: $customer, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('syncedAt: $syncedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(ownerServer, ownerUser, customer, payloadJson, syncedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CachedOutletDetail &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
+          other.customer == this.customer &&
+          other.payloadJson == this.payloadJson &&
+          other.syncedAt == this.syncedAt);
+}
+
+class CachedOutletDetailsCompanion extends UpdateCompanion<CachedOutletDetail> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
+  final Value<String> customer;
+  final Value<String> payloadJson;
+  final Value<DateTime> syncedAt;
+  final Value<int> rowid;
+  const CachedOutletDetailsCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
+    this.customer = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.syncedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CachedOutletDetailsCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
+    required String customer,
+    required String payloadJson,
+    required DateTime syncedAt,
+    this.rowid = const Value.absent(),
+  }) : customer = Value(customer),
+       payloadJson = Value(payloadJson),
+       syncedAt = Value(syncedAt);
+  static Insertable<CachedOutletDetail> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
+    Expression<String>? customer,
+    Expression<String>? payloadJson,
+    Expression<DateTime>? syncedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
+      if (customer != null) 'customer': customer,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (syncedAt != null) 'synced_at': syncedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CachedOutletDetailsCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
+    Value<String>? customer,
+    Value<String>? payloadJson,
+    Value<DateTime>? syncedAt,
+    Value<int>? rowid,
+  }) {
+    return CachedOutletDetailsCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
+      customer: customer ?? this.customer,
+      payloadJson: payloadJson ?? this.payloadJson,
+      syncedAt: syncedAt ?? this.syncedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
+    if (customer.present) {
+      map['customer'] = Variable<String>(customer.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (syncedAt.present) {
+      map['synced_at'] = Variable<DateTime>(syncedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CachedOutletDetailsCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
+          ..write('customer: $customer, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('syncedAt: $syncedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CachedTodayRoutesTable extends CachedTodayRoutes
+    with TableInfo<$CachedTodayRoutesTable, CachedTodayRoute> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CachedTodayRoutesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerServerMeta = const VerificationMeta(
+    'ownerServer',
+  );
+  @override
+  late final GeneratedColumn<String> ownerServer = GeneratedColumn<String>(
+    'owner_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ownerUserMeta = const VerificationMeta(
+    'ownerUser',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUser = GeneratedColumn<String>(
+    'owner_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _dateKeyMeta = const VerificationMeta(
+    'dateKey',
+  );
+  @override
+  late final GeneratedColumn<String> dateKey = GeneratedColumn<String>(
+    'date_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _syncedAtMeta = const VerificationMeta(
+    'syncedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> syncedAt = GeneratedColumn<DateTime>(
+    'synced_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerServer,
+    ownerUser,
+    dateKey,
+    payloadJson,
+    syncedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cached_today_routes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CachedTodayRoute> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_server')) {
+      context.handle(
+        _ownerServerMeta,
+        ownerServer.isAcceptableOrUnknown(
+          data['owner_server']!,
+          _ownerServerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_user')) {
+      context.handle(
+        _ownerUserMeta,
+        ownerUser.isAcceptableOrUnknown(data['owner_user']!, _ownerUserMeta),
+      );
+    }
+    if (data.containsKey('date_key')) {
+      context.handle(
+        _dateKeyMeta,
+        dateKey.isAcceptableOrUnknown(data['date_key']!, _dateKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateKeyMeta);
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadJsonMeta);
+    }
+    if (data.containsKey('synced_at')) {
+      context.handle(
+        _syncedAtMeta,
+        syncedAt.isAcceptableOrUnknown(data['synced_at']!, _syncedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_syncedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerServer, ownerUser, dateKey};
+  @override
+  CachedTodayRoute map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CachedTodayRoute(
+      ownerServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_server'],
+      )!,
+      ownerUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user'],
+      )!,
+      dateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date_key'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      syncedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}synced_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CachedTodayRoutesTable createAlias(String alias) {
+    return $CachedTodayRoutesTable(attachedDatabase, alias);
+  }
+}
+
+class CachedTodayRoute extends DataClass
+    implements Insertable<CachedTodayRoute> {
+  final String ownerServer;
+  final String ownerUser;
+  final String dateKey;
+  final String payloadJson;
+  final DateTime syncedAt;
+  const CachedTodayRoute({
+    required this.ownerServer,
+    required this.ownerUser,
+    required this.dateKey,
+    required this.payloadJson,
+    required this.syncedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_server'] = Variable<String>(ownerServer);
+    map['owner_user'] = Variable<String>(ownerUser);
+    map['date_key'] = Variable<String>(dateKey);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['synced_at'] = Variable<DateTime>(syncedAt);
+    return map;
+  }
+
+  CachedTodayRoutesCompanion toCompanion(bool nullToAbsent) {
+    return CachedTodayRoutesCompanion(
+      ownerServer: Value(ownerServer),
+      ownerUser: Value(ownerUser),
+      dateKey: Value(dateKey),
+      payloadJson: Value(payloadJson),
+      syncedAt: Value(syncedAt),
+    );
+  }
+
+  factory CachedTodayRoute.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CachedTodayRoute(
+      ownerServer: serializer.fromJson<String>(json['ownerServer']),
+      ownerUser: serializer.fromJson<String>(json['ownerUser']),
+      dateKey: serializer.fromJson<String>(json['dateKey']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      syncedAt: serializer.fromJson<DateTime>(json['syncedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerServer': serializer.toJson<String>(ownerServer),
+      'ownerUser': serializer.toJson<String>(ownerUser),
+      'dateKey': serializer.toJson<String>(dateKey),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'syncedAt': serializer.toJson<DateTime>(syncedAt),
+    };
+  }
+
+  CachedTodayRoute copyWith({
+    String? ownerServer,
+    String? ownerUser,
+    String? dateKey,
+    String? payloadJson,
+    DateTime? syncedAt,
+  }) => CachedTodayRoute(
+    ownerServer: ownerServer ?? this.ownerServer,
+    ownerUser: ownerUser ?? this.ownerUser,
+    dateKey: dateKey ?? this.dateKey,
+    payloadJson: payloadJson ?? this.payloadJson,
+    syncedAt: syncedAt ?? this.syncedAt,
+  );
+  CachedTodayRoute copyWithCompanion(CachedTodayRoutesCompanion data) {
+    return CachedTodayRoute(
+      ownerServer: data.ownerServer.present
+          ? data.ownerServer.value
+          : this.ownerServer,
+      ownerUser: data.ownerUser.present ? data.ownerUser.value : this.ownerUser,
+      dateKey: data.dateKey.present ? data.dateKey.value : this.dateKey,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      syncedAt: data.syncedAt.present ? data.syncedAt.value : this.syncedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CachedTodayRoute(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('syncedAt: $syncedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(ownerServer, ownerUser, dateKey, payloadJson, syncedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CachedTodayRoute &&
+          other.ownerServer == this.ownerServer &&
+          other.ownerUser == this.ownerUser &&
+          other.dateKey == this.dateKey &&
+          other.payloadJson == this.payloadJson &&
+          other.syncedAt == this.syncedAt);
+}
+
+class CachedTodayRoutesCompanion extends UpdateCompanion<CachedTodayRoute> {
+  final Value<String> ownerServer;
+  final Value<String> ownerUser;
+  final Value<String> dateKey;
+  final Value<String> payloadJson;
+  final Value<DateTime> syncedAt;
+  final Value<int> rowid;
+  const CachedTodayRoutesCompanion({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
+    this.dateKey = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.syncedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CachedTodayRoutesCompanion.insert({
+    this.ownerServer = const Value.absent(),
+    this.ownerUser = const Value.absent(),
+    required String dateKey,
+    required String payloadJson,
+    required DateTime syncedAt,
+    this.rowid = const Value.absent(),
+  }) : dateKey = Value(dateKey),
+       payloadJson = Value(payloadJson),
+       syncedAt = Value(syncedAt);
+  static Insertable<CachedTodayRoute> custom({
+    Expression<String>? ownerServer,
+    Expression<String>? ownerUser,
+    Expression<String>? dateKey,
+    Expression<String>? payloadJson,
+    Expression<DateTime>? syncedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerServer != null) 'owner_server': ownerServer,
+      if (ownerUser != null) 'owner_user': ownerUser,
+      if (dateKey != null) 'date_key': dateKey,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (syncedAt != null) 'synced_at': syncedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CachedTodayRoutesCompanion copyWith({
+    Value<String>? ownerServer,
+    Value<String>? ownerUser,
+    Value<String>? dateKey,
+    Value<String>? payloadJson,
+    Value<DateTime>? syncedAt,
+    Value<int>? rowid,
+  }) {
+    return CachedTodayRoutesCompanion(
+      ownerServer: ownerServer ?? this.ownerServer,
+      ownerUser: ownerUser ?? this.ownerUser,
+      dateKey: dateKey ?? this.dateKey,
+      payloadJson: payloadJson ?? this.payloadJson,
+      syncedAt: syncedAt ?? this.syncedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerServer.present) {
+      map['owner_server'] = Variable<String>(ownerServer.value);
+    }
+    if (ownerUser.present) {
+      map['owner_user'] = Variable<String>(ownerUser.value);
+    }
+    if (dateKey.present) {
+      map['date_key'] = Variable<String>(dateKey.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (syncedAt.present) {
+      map['synced_at'] = Variable<DateTime>(syncedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CachedTodayRoutesCompanion(')
+          ..write('ownerServer: $ownerServer, ')
+          ..write('ownerUser: $ownerUser, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('syncedAt: $syncedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6062,6 +6812,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CachedOrdersTable cachedOrders = $CachedOrdersTable(this);
   late final $SyncOutboxEntriesTable syncOutboxEntries =
       $SyncOutboxEntriesTable(this);
+  late final $CachedOutletDetailsTable cachedOutletDetails =
+      $CachedOutletDetailsTable(this);
+  late final $CachedTodayRoutesTable cachedTodayRoutes =
+      $CachedTodayRoutesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6076,6 +6830,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     cachedStockOffers,
     cachedOrders,
     syncOutboxEntries,
+    cachedOutletDetails,
+    cachedTodayRoutes,
   ];
 }
 
@@ -9081,6 +9837,463 @@ typedef $$SyncOutboxEntriesTableProcessedTableManager =
       SyncOutboxEntry,
       PrefetchHooks Function()
     >;
+typedef $$CachedOutletDetailsTableCreateCompanionBuilder =
+    CachedOutletDetailsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
+      required String customer,
+      required String payloadJson,
+      required DateTime syncedAt,
+      Value<int> rowid,
+    });
+typedef $$CachedOutletDetailsTableUpdateCompanionBuilder =
+    CachedOutletDetailsCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
+      Value<String> customer,
+      Value<String> payloadJson,
+      Value<DateTime> syncedAt,
+      Value<int> rowid,
+    });
+
+class $$CachedOutletDetailsTableFilterComposer
+    extends Composer<_$AppDatabase, $CachedOutletDetailsTable> {
+  $$CachedOutletDetailsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customer => $composableBuilder(
+    column: $table.customer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get syncedAt => $composableBuilder(
+    column: $table.syncedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CachedOutletDetailsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CachedOutletDetailsTable> {
+  $$CachedOutletDetailsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get customer => $composableBuilder(
+    column: $table.customer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get syncedAt => $composableBuilder(
+    column: $table.syncedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CachedOutletDetailsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CachedOutletDetailsTable> {
+  $$CachedOutletDetailsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
+  GeneratedColumn<String> get customer =>
+      $composableBuilder(column: $table.customer, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get syncedAt =>
+      $composableBuilder(column: $table.syncedAt, builder: (column) => column);
+}
+
+class $$CachedOutletDetailsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CachedOutletDetailsTable,
+          CachedOutletDetail,
+          $$CachedOutletDetailsTableFilterComposer,
+          $$CachedOutletDetailsTableOrderingComposer,
+          $$CachedOutletDetailsTableAnnotationComposer,
+          $$CachedOutletDetailsTableCreateCompanionBuilder,
+          $$CachedOutletDetailsTableUpdateCompanionBuilder,
+          (
+            CachedOutletDetail,
+            BaseReferences<
+              _$AppDatabase,
+              $CachedOutletDetailsTable,
+              CachedOutletDetail
+            >,
+          ),
+          CachedOutletDetail,
+          PrefetchHooks Function()
+        > {
+  $$CachedOutletDetailsTableTableManager(
+    _$AppDatabase db,
+    $CachedOutletDetailsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CachedOutletDetailsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CachedOutletDetailsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CachedOutletDetailsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
+                Value<String> customer = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<DateTime> syncedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CachedOutletDetailsCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
+                customer: customer,
+                payloadJson: payloadJson,
+                syncedAt: syncedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
+                required String customer,
+                required String payloadJson,
+                required DateTime syncedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CachedOutletDetailsCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
+                customer: customer,
+                payloadJson: payloadJson,
+                syncedAt: syncedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CachedOutletDetailsTable, CachedOutletDetail>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CachedOutletDetailsTable,
+                    CachedOutletDetail
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CachedOutletDetailsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CachedOutletDetailsTable,
+      CachedOutletDetail,
+      $$CachedOutletDetailsTableFilterComposer,
+      $$CachedOutletDetailsTableOrderingComposer,
+      $$CachedOutletDetailsTableAnnotationComposer,
+      $$CachedOutletDetailsTableCreateCompanionBuilder,
+      $$CachedOutletDetailsTableUpdateCompanionBuilder,
+      (
+        CachedOutletDetail,
+        BaseReferences<
+          _$AppDatabase,
+          $CachedOutletDetailsTable,
+          CachedOutletDetail
+        >,
+      ),
+      CachedOutletDetail,
+      PrefetchHooks Function()
+    >;
+typedef $$CachedTodayRoutesTableCreateCompanionBuilder =
+    CachedTodayRoutesCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
+      required String dateKey,
+      required String payloadJson,
+      required DateTime syncedAt,
+      Value<int> rowid,
+    });
+typedef $$CachedTodayRoutesTableUpdateCompanionBuilder =
+    CachedTodayRoutesCompanion Function({
+      Value<String> ownerServer,
+      Value<String> ownerUser,
+      Value<String> dateKey,
+      Value<String> payloadJson,
+      Value<DateTime> syncedAt,
+      Value<int> rowid,
+    });
+
+class $$CachedTodayRoutesTableFilterComposer
+    extends Composer<_$AppDatabase, $CachedTodayRoutesTable> {
+  $$CachedTodayRoutesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get syncedAt => $composableBuilder(
+    column: $table.syncedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CachedTodayRoutesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CachedTodayRoutesTable> {
+  $$CachedTodayRoutesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUser => $composableBuilder(
+    column: $table.ownerUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get syncedAt => $composableBuilder(
+    column: $table.syncedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CachedTodayRoutesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CachedTodayRoutesTable> {
+  $$CachedTodayRoutesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerServer => $composableBuilder(
+    column: $table.ownerServer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUser =>
+      $composableBuilder(column: $table.ownerUser, builder: (column) => column);
+
+  GeneratedColumn<String> get dateKey =>
+      $composableBuilder(column: $table.dateKey, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get syncedAt =>
+      $composableBuilder(column: $table.syncedAt, builder: (column) => column);
+}
+
+class $$CachedTodayRoutesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CachedTodayRoutesTable,
+          CachedTodayRoute,
+          $$CachedTodayRoutesTableFilterComposer,
+          $$CachedTodayRoutesTableOrderingComposer,
+          $$CachedTodayRoutesTableAnnotationComposer,
+          $$CachedTodayRoutesTableCreateCompanionBuilder,
+          $$CachedTodayRoutesTableUpdateCompanionBuilder,
+          (
+            CachedTodayRoute,
+            BaseReferences<
+              _$AppDatabase,
+              $CachedTodayRoutesTable,
+              CachedTodayRoute
+            >,
+          ),
+          CachedTodayRoute,
+          PrefetchHooks Function()
+        > {
+  $$CachedTodayRoutesTableTableManager(
+    _$AppDatabase db,
+    $CachedTodayRoutesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CachedTodayRoutesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CachedTodayRoutesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CachedTodayRoutesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
+                Value<String> dateKey = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<DateTime> syncedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CachedTodayRoutesCompanion(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
+                dateKey: dateKey,
+                payloadJson: payloadJson,
+                syncedAt: syncedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<String> ownerServer = const Value.absent(),
+                Value<String> ownerUser = const Value.absent(),
+                required String dateKey,
+                required String payloadJson,
+                required DateTime syncedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CachedTodayRoutesCompanion.insert(
+                ownerServer: ownerServer,
+                ownerUser: ownerUser,
+                dateKey: dateKey,
+                payloadJson: payloadJson,
+                syncedAt: syncedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CachedTodayRoutesTable, CachedTodayRoute>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CachedTodayRoutesTable,
+                    CachedTodayRoute
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CachedTodayRoutesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CachedTodayRoutesTable,
+      CachedTodayRoute,
+      $$CachedTodayRoutesTableFilterComposer,
+      $$CachedTodayRoutesTableOrderingComposer,
+      $$CachedTodayRoutesTableAnnotationComposer,
+      $$CachedTodayRoutesTableCreateCompanionBuilder,
+      $$CachedTodayRoutesTableUpdateCompanionBuilder,
+      (
+        CachedTodayRoute,
+        BaseReferences<
+          _$AppDatabase,
+          $CachedTodayRoutesTable,
+          CachedTodayRoute
+        >,
+      ),
+      CachedTodayRoute,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -9103,4 +10316,8 @@ class $AppDatabaseManager {
       $$CachedOrdersTableTableManager(_db, _db.cachedOrders);
   $$SyncOutboxEntriesTableTableManager get syncOutboxEntries =>
       $$SyncOutboxEntriesTableTableManager(_db, _db.syncOutboxEntries);
+  $$CachedOutletDetailsTableTableManager get cachedOutletDetails =>
+      $$CachedOutletDetailsTableTableManager(_db, _db.cachedOutletDetails);
+  $$CachedTodayRoutesTableTableManager get cachedTodayRoutes =>
+      $$CachedTodayRoutesTableTableManager(_db, _db.cachedTodayRoutes);
 }
