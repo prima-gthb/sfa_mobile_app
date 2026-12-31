@@ -39,7 +39,10 @@ class Outlet {
   final String? primaryContactName;
   final double? distanceKm;
 
-  bool get hasCoordinates => latitude != null && longitude != null;
+  bool get hasCoordinates =>
+      latitude != null &&
+      longitude != null &&
+      !(latitude == 0 && longitude == 0);
 
   factory Outlet.fromJson(Map<String, dynamic> json) {
     return Outlet(

@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/config_providers.dart';
+import '../../core/geo/location_guard.dart';
 import '../../core/geo/location_service.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/network/api_exception.dart';
@@ -89,6 +91,20 @@ class _NooRequestScreenState extends ConsumerState<NooRequestScreen> {
       setState(() => _error = 'Ambil lokasi GPS terlebih dahulu.');
       return;
     }
+    final config = ref.read(sfaConfigProvider);
+    final rejected = locationRejectionReason(
+      location,
+      config,
+      actionLabel: 'Pengajuan outlet',
+    );
+    if (rejected != null) {
+      setState(() => _error = rejected);
+      return;
+    }
+    if (_photo == null) {
+      setState(() => _error = 'Foto outlet wajib diambil.');
+      return;
+    }
     if (_territory == null || _territory!.isEmpty) {
       setState(() => _error = 'Wilayah (territory) wajib dipilih.');
       return;
@@ -105,6 +121,7 @@ class _NooRequestScreenState extends ConsumerState<NooRequestScreen> {
               filename: 'noo_$_uuid.jpg',
             );
       }
+      final deviceId = await ref.read(deviceIdProvider.future);
       final payload = <String, dynamic>{
         'uuid': _uuid,
         'prospect_name': _prospectName.text.trim(),
@@ -113,6 +130,10 @@ class _NooRequestScreenState extends ConsumerState<NooRequestScreen> {
         'latitude': location.latitude,
         'longitude': location.longitude,
         'accuracy': location.accuracy,
+        'device_time': location.timestamp.toIso8601String(),
+        'is_mock_location': location.isMocked ? 1 : 0,
+        'device_id': deviceId,
+        'app_version': AppConfig.appVersion,
         if (_ownerName.text.trim().isNotEmpty) 'owner_name': _ownerName.text.trim(),
         if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(),
         if (_addressLine2.text.trim().isNotEmpty)
@@ -232,6 +253,7 @@ class _NooRequestScreenState extends ConsumerState<NooRequestScreen> {
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _territory,
+              isExpanded: true,
               decoration: const InputDecoration(
                 labelText: 'Wilayah (Territory) *',
                 prefixIcon: Icon(Icons.map_outlined),
@@ -304,7 +326,7 @@ class _NooRequestScreenState extends ConsumerState<NooRequestScreen> {
                           child: OutlinedButton.icon(
                             onPressed: _capturePhoto,
                             icon: const Icon(Icons.photo_camera_outlined),
-                            label: Text(_photo == null ? 'Foto' : 'Ganti Foto'),
+                            label: Text(_photo == null ? 'Foto *' : 'Ganti Foto'),
                           ),
                         ),
                       ],

@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config_providers.dart';
+import '../../core/geo/location_guard.dart';
 import '../../core/geo/location_service.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/models/visit.dart';
@@ -129,8 +130,13 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
       setState(() => _error = 'Lokasi GPS belum tersedia. Ambil lokasi terlebih dahulu.');
       return;
     }
-    if (location.isMocked && config.mockLocationAction == 'block') {
-      setState(() => _error = 'Mock location terdeteksi. Check-in ditolak.');
+    final rejected = locationRejectionReason(
+      location,
+      config,
+      actionLabel: 'Check-in',
+    );
+    if (rejected != null) {
+      setState(() => _error = rejected);
       return;
     }
     if (config.requirePhoto && (_watermarkedPhoto == null && _uploadedPhotoUrl == null)) {
@@ -289,7 +295,9 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
     final distance = _distanceToOutlet(outlet?.latitude, outlet?.longitude);
     final theme = Theme.of(context);
     final canProceedLocation = _location != null &&
-        !(_location!.isMocked && config.mockLocationAction == 'block');
+        !(_location!.isMocked && config.mockLocationAction == 'block') &&
+        (config.minGpsAccuracyMeters <= 0 ||
+            _location!.accuracy <= config.minGpsAccuracyMeters);
     final photoReady =
         !config.requirePhoto || _watermarkedPhoto != null || _uploadedPhotoUrl != null;
 

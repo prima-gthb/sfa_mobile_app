@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/config_providers.dart';
+import '../../core/geo/location_guard.dart';
 import '../../core/geo/location_service.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/models/visit.dart';
@@ -151,8 +152,13 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
       setState(() => _error = 'Lokasi GPS belum tersedia. Ambil lokasi terlebih dahulu.');
       return;
     }
-    if (location.isMocked && config.mockLocationAction == 'block') {
-      setState(() => _error = 'Mock location terdeteksi. Check-out ditolak.');
+    final rejected = locationRejectionReason(
+      location,
+      config,
+      actionLabel: 'Check-out',
+    );
+    if (rejected != null) {
+      setState(() => _error = rejected);
       return;
     }
     if (config.requirePhoto && _watermarkedPhoto == null && _uploadedPhotoUrl == null) {

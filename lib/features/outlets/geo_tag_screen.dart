@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/config/app_config.dart';
+import '../../core/config_providers.dart';
+import '../../core/geo/location_guard.dart';
 import '../../core/geo/location_service.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/network/api_exception.dart';
@@ -73,6 +76,16 @@ class _GeoTagScreenState extends ConsumerState<GeoTagScreen> {
       setState(() => _error = 'Ambil lokasi GPS terlebih dahulu.');
       return;
     }
+    final config = ref.read(sfaConfigProvider);
+    final rejected = locationRejectionReason(
+      location,
+      config,
+      actionLabel: 'Pengajuan geo-tag',
+    );
+    if (rejected != null) {
+      setState(() => _error = rejected);
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -85,12 +98,17 @@ class _GeoTagScreenState extends ConsumerState<GeoTagScreen> {
               filename: 'geotag_$_uuid.jpg',
             );
       }
+      final deviceId = await ref.read(deviceIdProvider.future);
       final result = await ref.read(outletRepositoryProvider).createGeoTag({
         'uuid': _uuid,
         'customer': widget.customer,
         'latitude': location.latitude,
         'longitude': location.longitude,
         'accuracy': location.accuracy,
+        'device_time': location.timestamp.toIso8601String(),
+        'is_mock_location': location.isMocked ? 1 : 0,
+        'device_id': deviceId,
+        'app_version': AppConfig.appVersion,
         'request_type': _requestType,
         if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
         'photo': ?photoUrl,

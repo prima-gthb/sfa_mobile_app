@@ -30,6 +30,13 @@ class SfaConfig {
   bool get requireReasonNoOrder => asBool(settings['require_reason_no_order']);
   bool get allowCheckinOutsideRadius =>
       asBool(settings['allow_checkin_outside_radius']);
+  double get outletDuplicateRadiusMeters =>
+      asDouble(settings['outlet_duplicate_radius_meters']) ?? 50;
+  int get outletNameSimilarityPercent =>
+      asInt(settings['outlet_name_similarity_percent']) ?? 85;
+  int get deviceTimeSkewMinutes =>
+      asInt(settings['device_time_skew_minutes']) ?? 10;
+  int get lateSyncMinutes => asInt(settings['late_sync_minutes']) ?? 30;
   bool get locationTrackingEnabled => asBool(settings['location_tracking_enabled']);
   int get locationUpdateIntervalSeconds =>
       asInt(settings['location_update_interval_seconds']) ?? 60;

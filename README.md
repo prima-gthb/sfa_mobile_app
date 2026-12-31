@@ -567,3 +567,37 @@ Validasi Tahap 2:
   server untuk rincian dan langkah `bench migrate`/rollback).
 - Belum ada build APK/ipa yang dijalankan di lingkungan ini (Android SDK/Java tidak tersedia);
   keystore dan konfigurasi signing sudah disiapkan di luar repo.
+
+## Pengerasan anti-fraud — Tahap 3 (selesai): toko dan kunjungan
+
+Perubahan Flutter (server menegakkan seluruh aturan; aplikasi hanya memberi umpan balik cepat dan
+mengirim jejak perangkat yang diminta):
+- `core/geo/location_guard.dart` (baru): `locationRejectionReason` memeriksa mock location
+  (`mock_location_action=Block`) dan akurasi GPS minimum (`min_gps_accuracy_meters`) sebelum submit.
+- `features/outlets/noo_request_screen.dart`: foto outlet selalu wajib diambil (label tombol `Foto *`), menolak lokasi mock/akurasi buruk, mengirim `device_time`,
+  `is_mock_location`, `device_id`, dan `app_version`; `DropdownButtonFormField` wilayah memakai
+  `isExpanded: true` agar tidak overflow di 320 dp skala teks 1.5.
+- `features/outlets/geo_tag_screen.dart`: menolak mock/akurasi buruk dan mengirim `device_time`,
+  `is_mock_location`, `device_id`, `app_version`.
+- `features/visits/checkin_screen.dart` dan `visit_detail_screen.dart`: validasi bersama untuk
+  mock/akurasi sebelum check-in/check-out (payload `checkin_device_time`/`checkout_device_time`,
+  `is_mock_location`, `accuracy`, `device_id`, `app_version` tetap dikirim; antrean offline tidak
+  berubah).
+- `core/models/outlet.dart`: `hasCoordinates` menganggap koordinat `(0, 0)` sebagai tidak ada
+  (server menyimpan 0 untuk field Float kosong).
+- `core/models/sfa_config.dart`: getter `outletDuplicateRadiusMeters`, `outletNameSimilarityPercent`,
+  `deviceTimeSkewMinutes`, `lateSyncMinutes`.
+- Foto tetap diunggah sebagai File privat (`ApiClient.uploadFile` default `isPrivate: true`), sesuai
+  syarat server foto privat baru milik user dan tidak boleh dipakai ulang.
+
+Test Flutter baru (`test/stage3_field_audit_test.dart`, 5 test):
+- `locationRejectionReason` menolak akurasi di atas batas dan mock `Block`, mengizinkan mock `Warn`.
+- `SfaConfig` membaca setting field guard baru.
+- `NooRequestScreen` mengirim `device_time`, `is_mock_location`, `device_id`, `app_version`, akurasi,
+  dan URL foto privat; menampilkan dialog terkirim.
+- `NooRequestScreen` pada 320 dp skala 1.5 menolak submit tanpa foto tanpa overflow dropdown.
+- `GeoTagScreen` mengirim device trace dan menolak akurasi buruk pada 320 dp skala 1.5.
+
+Validasi Tahap 3: `flutter analyze` bersih; **125 test Flutter lulus**; **87 test backend `sfa_mobile`
+lulus** (termasuk 7 test baru `test_field_audit.py`). Detail server, langkah `bench migrate`, dan
+rollback ada di README app `sfa_mobile`.
