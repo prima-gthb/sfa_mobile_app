@@ -56,17 +56,35 @@ class AuthController extends Notifier<AuthState> {
   String? _pendingServerUrl;
 
   @override
-  AuthState build() => const AuthState(
+  AuthState build() => AuthState(
     status: AuthStatus.bootstrapping,
-    serverUrl: AppConfig.defaultServerUrl,
+    serverUrl: AppConfig.initialServerUrl,
   );
 
   Future<void> bootstrap() async {
     final store = ref.read(sessionStoreProvider);
     final savedUrl = await store.read(AppConfig.keyServerUrl);
-    final serverUrl = normalizeServerUrl(
-      savedUrl ?? AppConfig.defaultServerUrl,
-    );
+    final rawServerUrl = (savedUrl == null || savedUrl.trim().isEmpty)
+        ? AppConfig.initialServerUrl
+        : savedUrl;
+    final urlError = rawServerUrl.isEmpty
+        ? null
+        : validateServerUrl(rawServerUrl);
+    final serverUrl = urlError == null
+        ? normalizeServerUrl(rawServerUrl)
+        : AppConfig.initialServerUrl;
+    if (urlError != null) {
+      await store.delete(AppConfig.keyServerUrl);
+      await store.delete(AppConfig.keyAccessToken);
+      await store.delete(AppConfig.keyRefreshToken);
+      await store.delete(AppConfig.keyExpiresAt);
+      state = AuthState(
+        status: AuthStatus.loggedOut,
+        serverUrl: serverUrl,
+        error: urlError,
+      );
+      return;
+    }
     final accessToken = await store.read(AppConfig.keyAccessToken);
     final refreshToken = await store.read(AppConfig.keyRefreshToken);
 
@@ -101,16 +119,16 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> beginLogin(String rawServerUrl) async {
-    final serverUrl = normalizeServerUrl(rawServerUrl);
-    final parsed = Uri.tryParse(serverUrl);
-    if (serverUrl.isEmpty || parsed == null || parsed.host.isEmpty) {
+    final urlError = validateServerUrl(rawServerUrl);
+    if (urlError != null) {
       state = AuthState(
         status: AuthStatus.loggedOut,
         serverUrl: state.serverUrl,
-        error: 'URL server tidak valid.',
+        error: urlError,
       );
       return;
     }
+    final serverUrl = normalizeServerUrl(rawServerUrl);
     state = AuthState(
       status: AuthStatus.loggedOut,
       serverUrl: serverUrl,

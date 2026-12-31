@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 
 import '../config/app_config.dart';
 import '../network/api_exception.dart';
@@ -26,12 +27,12 @@ class OAuthTokens {
       expiresIn == null ? null : now.add(Duration(seconds: expiresIn!));
 
   factory OAuthTokens.fromJson(Map<String, dynamic> json) => OAuthTokens(
-        accessToken: asString(json['access_token']) ?? '',
-        refreshToken: asString(json['refresh_token']),
-        expiresIn: asInt(json['expires_in']),
-        scope: asString(json['scope']),
-        tokenType: asString(json['token_type']) ?? 'Bearer',
-      );
+    accessToken: asString(json['access_token']) ?? '',
+    refreshToken: asString(json['refresh_token']),
+    expiresIn: asInt(json['expires_in']),
+    scope: asString(json['scope']),
+    tokenType: asString(json['token_type']) ?? 'Bearer',
+  );
 }
 
 class OAuthException implements Exception {
@@ -48,16 +49,36 @@ class OAuthCallbackResult {
   final String code;
 }
 
-String normalizeServerUrl(String input) {
+String normalizeServerUrl(String input, {String? defaultScheme}) {
   var url = input.trim();
   if (url.isEmpty) return url;
   if (!url.contains('://')) {
-    url = 'http://$url';
+    final scheme = defaultScheme ?? (kReleaseMode ? 'https' : 'http');
+    url = '$scheme://$url';
   }
   while (url.endsWith('/')) {
     url = url.substring(0, url.length - 1);
   }
   return url;
+}
+
+String? validateServerUrl(String input, {bool requireHttps = kReleaseMode}) {
+  final normalized = normalizeServerUrl(
+    input,
+    defaultScheme: requireHttps ? 'https' : null,
+  );
+  final uri = Uri.tryParse(normalized);
+  final scheme = uri?.scheme.toLowerCase();
+  if (normalized.isEmpty ||
+      uri == null ||
+      uri.host.isEmpty ||
+      (scheme != 'http' && scheme != 'https')) {
+    return 'URL server tidak valid.';
+  }
+  if (requireHttps && scheme != 'https') {
+    return 'URL server wajib menggunakan HTTPS.';
+  }
+  return null;
 }
 
 OAuthCallbackResult parseOAuthCallback(
@@ -91,14 +112,15 @@ OAuthCallbackResult parseOAuthCallback(
 
 class OAuthService {
   OAuthService({Dio? dio})
-      : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 20),
-                receiveTimeout: const Duration(seconds: 25),
-                headers: const {'Accept': 'application/json'},
-              ),
-            );
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 20),
+              receiveTimeout: const Duration(seconds: 25),
+              headers: const {'Accept': 'application/json'},
+            ),
+          );
 
   final Dio _dio;
 
@@ -203,7 +225,9 @@ class OAuthService {
     }
     final tokens = OAuthTokens.fromJson(map);
     if (tokens.accessToken.isEmpty) {
-      throw const OAuthException('access_token tidak ada dalam respons server.');
+      throw const OAuthException(
+        'access_token tidak ada dalam respons server.',
+      );
     }
     return tokens;
   }
@@ -223,10 +247,7 @@ class OAuthService {
       final code = asString(map['error']);
       final desc = asString(map['error_description']);
       if (code != null || desc != null) {
-        return OAuthException(
-          desc ?? 'Otorisasi gagal: $code',
-          code: code,
-        );
+        return OAuthException(desc ?? 'Otorisasi gagal: $code', code: code);
       }
       final message = asString(map['message']);
       if (message != null && message.isNotEmpty) {

@@ -65,11 +65,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   enabled: !busy,
                   keyboardType: TextInputType.url,
                   autocorrect: false,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'URL Server Frappe',
-                    hintText: AppConfig.defaultServerUrl,
-                    prefixIcon: Icon(Icons.dns_outlined),
-                    helperText: 'Emulator Android: http://10.0.2.2:8001',
+                    hintText: AppConfig.serverUrlHint,
+                    prefixIcon: const Icon(Icons.dns_outlined),
+                    helperText: AppConfig.serverUrlHelperText,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -86,8 +86,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     onPressed: auth.busy
                         ? null
                         : () => ref
-                            .read(authControllerProvider.notifier)
-                            .beginLogin(_urlController.text),
+                              .read(authControllerProvider.notifier)
+                              .beginLogin(_urlController.text),
                     icon: auth.busy
                         ? const SizedBox(
                             width: 18,
@@ -95,7 +95,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.login),
-                    label: Text(auth.busy ? 'Menghubungi server...' : 'Masuk dengan Frappe'),
+                    label: Text(
+                      auth.busy
+                          ? 'Menghubungi server...'
+                          : 'Masuk dengan Frappe',
+                    ),
                   ),
                 if (auth.error != null) ...[
                   const SizedBox(height: 16),
@@ -106,7 +110,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.error_outline, color: scheme.onErrorContainer),
+                          Icon(
+                            Icons.error_outline,
+                            color: scheme.onErrorContainer,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -126,8 +133,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Login aman OAuth2 + PKCE (S256)',
-                            style: theme.textTheme.titleSmall),
+                        Text(
+                          'Login aman OAuth2 + PKCE (S256)',
+                          style: theme.textTheme.titleSmall,
+                        ),
                         const SizedBox(height: 6),
                         Text(
                           'Client ID: ${AppConfig.oauthClientId}\n'

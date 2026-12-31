@@ -1,0 +1,6 @@
+# Salin ke android/key.properties (tidak di-commit) lalu isi dengan kredensial rilis.
+# storeFile relatif terhadap folder android/ atau path absolut.
+storeFile=upload-keystore.jks
+storePassword=GANTI_DENGAN_PASSWORD_KEYSTORE
+keyAlias=upload
+keyPassword=GANTI_DENGAN_PASSWORD_KEY

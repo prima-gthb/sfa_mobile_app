@@ -42,7 +42,11 @@ Dio _dioWith(_FakeAdapter adapter) => Dio()..httpClientAdapter = adapter;
 void main() {
   group('buildAuthorizationUri', () {
     test('memuat parameter PKCE S256 dan redirect URI', () {
-      const pkce = PkcePair(verifier: 'verifier', challenge: 'challenge', state: 'state-1');
+      const pkce = PkcePair(
+        verifier: 'verifier',
+        challenge: 'challenge',
+        state: 'state-1',
+      );
       final uri = OAuthService().buildAuthorizationUri(
         serverUrl: 'https://erp.example.com/',
         pkce: pkce,
@@ -60,7 +64,9 @@ void main() {
 
   group('parseOAuthCallback', () {
     test('mengembalikan code ketika state cocok', () {
-      final uri = Uri.parse('sfa-mobile://oauth/callback?code=abc123&state=xyz');
+      final uri = Uri.parse(
+        'sfa-mobile://oauth/callback?code=abc123&state=xyz',
+      );
       final result = parseOAuthCallback(
         uri,
         redirectUri: AppConfig.oauthRedirectUri,
@@ -70,7 +76,9 @@ void main() {
     });
 
     test('menolak state yang tidak cocok', () {
-      final uri = Uri.parse('sfa-mobile://oauth/callback?code=abc123&state=bad');
+      final uri = Uri.parse(
+        'sfa-mobile://oauth/callback?code=abc123&state=bad',
+      );
       expect(
         () => parseOAuthCallback(
           uri,
@@ -136,8 +144,14 @@ void main() {
       expect(tokens.expiresIn, 3600);
       expect(adapter.requests, hasLength(1));
       final request = adapter.requests.single;
-      expect(request.uri.toString(), 'https://erp.example.com/api/method/frappe.integrations.oauth2.get_token');
-      expect(request.headers['content-type'], contains('application/x-www-form-urlencoded'));
+      expect(
+        request.uri.toString(),
+        'https://erp.example.com/api/method/frappe.integrations.oauth2.get_token',
+      );
+      expect(
+        request.headers['content-type'],
+        contains('application/x-www-form-urlencoded'),
+      );
       final data = Map<String, dynamic>.from(request.data as Map);
       expect(data['grant_type'], 'authorization_code');
       expect(data['code'], 'code-9');
@@ -148,10 +162,8 @@ void main() {
 
     test('refresh mengirim grant_type refresh_token', () async {
       final adapter = _FakeAdapter(
-        (options) async => _jsonBody({
-          'access_token': 'at-2',
-          'expires_in': 1800,
-        }),
+        (options) async =>
+            _jsonBody({'access_token': 'at-2', 'expires_in': 1800}),
       );
       final service = OAuthService(dio: _dioWith(adapter));
 
@@ -162,7 +174,9 @@ void main() {
 
       expect(tokens.accessToken, 'at-2');
       expect(tokens.refreshToken, isNull);
-      final data = Map<String, dynamic>.from(adapter.requests.single.data as Map);
+      final data = Map<String, dynamic>.from(
+        adapter.requests.single.data as Map,
+      );
       expect(data['grant_type'], 'refresh_token');
       expect(data['refresh_token'], 'rt-1');
       expect(data['client_id'], AppConfig.oauthClientId);
@@ -170,13 +184,10 @@ void main() {
 
     test('error OAuth diterjemahkan ke OAuthException', () async {
       final adapter = _FakeAdapter(
-        (options) async => _jsonBody(
-          {
-            'error': 'invalid_grant',
-            'error_description': 'Kode otorisasi tidak valid',
-          },
-          status: 400,
-        ),
+        (options) async => _jsonBody({
+          'error': 'invalid_grant',
+          'error_description': 'Kode otorisasi tidak valid',
+        }, status: 400),
       );
       final service = OAuthService(dio: _dioWith(adapter));
 
@@ -189,7 +200,11 @@ void main() {
         throwsA(
           isA<OAuthException>()
               .having((e) => e.code, 'code', 'invalid_grant')
-              .having((e) => e.message, 'message', 'Kode otorisasi tidak valid'),
+              .having(
+                (e) => e.message,
+                'message',
+                'Kode otorisasi tidak valid',
+              ),
         ),
       );
     });
@@ -199,10 +214,7 @@ void main() {
         (options) async => _jsonBody({'error': 'server_error'}, status: 500),
       );
       final service = OAuthService(dio: _dioWith(adapter));
-      await service.revoke(
-        serverUrl: 'https://erp.example.com',
-        token: 'at-1',
-      );
+      await service.revoke(serverUrl: 'https://erp.example.com', token: 'at-1');
       expect(adapter.requests, hasLength(1));
     });
   });
@@ -215,6 +227,42 @@ void main() {
         'https://erp.example.com',
       );
       expect(normalizeServerUrl(''), '');
+      expect(
+        normalizeServerUrl('erp.example.com/', defaultScheme: 'https'),
+        'https://erp.example.com',
+      );
     });
+  });
+
+  group('validateServerUrl', () {
+    test('mewajibkan HTTPS saat requireHttps aktif', () {
+      expect(
+        validateServerUrl('http://erp.example.com', requireHttps: true),
+        'URL server wajib menggunakan HTTPS.',
+      );
+      expect(validateServerUrl('erp.example.com', requireHttps: true), isNull);
+      expect(
+        validateServerUrl('https://erp.example.com', requireHttps: true),
+        isNull,
+      );
+    });
+
+    test(
+      'mengizinkan HTTP lokal pada mode debug dan menolak URL tidak valid',
+      () {
+        expect(
+          validateServerUrl('http://10.0.2.2:8001', requireHttps: false),
+          isNull,
+        );
+        expect(
+          validateServerUrl('', requireHttps: false),
+          'URL server tidak valid.',
+        );
+        expect(
+          validateServerUrl('ftp://erp.example.com', requireHttps: false),
+          'URL server tidak valid.',
+        );
+      },
+    );
   });
 }

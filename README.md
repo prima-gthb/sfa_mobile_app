@@ -88,13 +88,20 @@ lib/
   Google Maps, tambahkan juga meta-data `com.google.android.geo.API_KEY` di `AndroidManifest.xml`.
 - `Geocoder` dan `MapRouter` baru berupa interface (tahap berikutnya).
 
-## Konfigurasi native (dev)
+## Konfigurasi native & HTTPS
 
-- Android: izin lokasi, kamera, internet; `usesCleartextTraffic=true` untuk HTTP lokal; intent-filter
-  scheme `sfa-mobile` host `oauth` path `/callback`.
+- Android: izin lokasi, kamera, internet; intent-filter scheme `sfa-mobile` host `oauth` path
+  `/callback`. Build main/release/profile memakai `usesCleartextTraffic=false` dan
+  `network_security_config.xml` (`cleartextTrafficPermitted=false`); hanya build **debug** yang
+  memakai override `usesCleartextTraffic=true` serta `src/debug/res/xml/network_security_config.xml`
+  (`cleartextTrafficPermitted=true`) untuk server lokal/emulator.
 - iOS: `NSLocationWhenInUseUsageDescription`, `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`,
-  URL scheme `sfa-mobile`, `NSAllowsArbitraryLoads=true` untuk dev.
-- Untuk produksi: gunakan HTTPS dan cabut pengecualian cleartext/ATS.
+  URL scheme `sfa-mobile`. `Runner/Info.plist` (Release/Profile) tidak memiliki pengecualian ATS
+  sehingga wajib HTTPS; hanya target Debug yang memakai `Runner/Info-Debug.plist` dengan
+  `NSAllowsArbitraryLoads=true` untuk server lokal.
+- Aplikasi: build release wajib HTTPS (`validateServerUrl`/`ApiClient` menolak `http://`, default
+  URL server dikosongkan, helper login "Wajib HTTPS"); build debug tetap mengizinkan
+  `http://10.0.2.2:8001` untuk emulator.
 
 ## Validasi
 
@@ -442,3 +449,46 @@ custom field baru.
 
 Validasi Tahap 5: `flutter analyze` bersih; **111 test Flutter lulus**; **69 test backend
 `sfa_mobile` lulus**.
+
+## Tahap 6 (siap rilis) — signing release, HTTPS wajib, tab Lokasi
+
+- **Signing release Android resmi**: `android/app/build.gradle.kts` membaca `android/key.properties`
+  (di-ignore git; contoh di `android/key.properties.example`) atau environment
+  `SFA_KEYSTORE_FILE`, `SFA_KEYSTORE_PASSWORD`, `SFA_KEY_ALIAS`, `SFA_KEY_PASSWORD`.
+  Build release memakai `signingConfigs.release`; bila kredensial belum ada, task release gagal
+  dengan pesan jelas dan tidak pernah memakai debug keystore. Build debug tetap berjalan tanpa
+  keystore. Contoh membuat keystore:
+  ```bash
+  keytool -genkeypair -v -keystore android/upload-keystore.jks -keyalg RSA \
+    -keysize 2048 -validity 10000 -alias upload
+  # lalu salin android/key.properties.example -> android/key.properties dan isi nilainya
+  flutter build apk --release
+  ```
+- **Signing iOS**: target Runner memakai automatic signing (`CODE_SIGN_STYLE = Automatic`).
+  Tim Apple diisi lewat `ios/Flutter/Local.xcconfig` (di-ignore git; contoh
+  `ios/Flutter/Local.xcconfig.example`, berisi `DEVELOPMENT_TEAM` dan bila perlu
+  `PROVISIONING_PROFILE_SPECIFIER`), lalu arsipkan lewat Xcode/`flutter build ipa --release`.
+- **HTTPS wajib, cleartext hanya di debug**: lihat bagian Konfigurasi native & HTTPS di atas.
+  `validateServerUrl` mewajibkan HTTPS pada build release, menolak URL tanpa skema yang salah,
+  dan `ApiClient` menolak base URL non-HTTPS di release. Login pada release tidak menampilkan
+  bantuan HTTP emulator.
+- **Tab Lokasi lewat setting**: `SupervisionScreen` membaca
+  `SFA Settings.location_tracking_enabled` dari `auth.app_config`. Bila mati (default server
+  sekarang `0`), tab **Lokasi** tidak dirender (4 tab) dan baris lokasi pada Ringkasan/Tim
+  disembunyikan; bila admin mengaktifkannya, tab dan baris lokasi tampil kembali.
+  Tidak ada tracking latar belakang yang diimplementasikan: `SfaApi.consentStatus`,
+  `giveConsent`, dan `pushLocations` tetap tidak dipanggil dari UI/service mana pun.
+- Tidak ada dependency baru, DocType baru, atau custom field baru pada tahap ini.
+- Test baru: `test/oauth_service_test.dart` (validasi HTTPS/HTTP debug, normalisasi skema) dan
+  `test/stage6_release_test.dart` (tab Lokasi tersembunyi saat setting `0`/tidak ada dan tampil
+  saat `1` pada 320 dp skala 1.5, termasuk baris lokasi Ringkasan/Tim).
+
+### Screenshot (360 × 720, skala 1.0)
+| Sebelum (`location_tracking_enabled=1`) | Sesudah (`location_tracking_enabled=0`) |
+|---|---|
+| ![Supervisi dengan tab Lokasi](docs/screenshots/tahap-6/before_supervision_lokasi_360.png) | ![Supervisi tanpa tab Lokasi](docs/screenshots/tahap-6/after_supervision_tanpa_lokasi_360.png) |
+
+Validasi Tahap 6: `flutter analyze` bersih; **116 test Flutter lulus**; **69 test backend
+`sfa_mobile` lulus**; konfigurasi XML Android dan plist iOS divalidasi (Android SDK tidak
+tersedia di lingkungan ini sehingga build APK release dilakukan di mesin ber-SDK dengan
+keystore rilis).

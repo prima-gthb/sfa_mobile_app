@@ -35,21 +35,20 @@ class _SupervisionScreenState extends ConsumerState<SupervisionScreen> {
         ),
       );
     }
+    final showLocation = ref.watch(sfaConfigProvider).locationTrackingEnabled;
+    final tabs = <Tab>[
+      const Tab(text: 'Ringkasan'),
+      const Tab(text: 'Tim'),
+      const Tab(text: 'Rute'),
+      const Tab(text: 'Peringatan'),
+      if (showLocation) const Tab(text: 'Lokasi'),
+    ];
     return DefaultTabController(
-      length: 5,
+      length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Supervisi Tim'),
-          bottom: const TabBar(
-            isScrollable: true,
-            tabs: [
-              Tab(text: 'Ringkasan'),
-              Tab(text: 'Tim'),
-              Tab(text: 'Rute'),
-              Tab(text: 'Peringatan'),
-              Tab(text: 'Lokasi'),
-            ],
-          ),
+          bottom: TabBar(isScrollable: true, tabs: tabs),
         ),
         body: Column(
           children: [
@@ -84,7 +83,7 @@ class _SupervisionScreenState extends ConsumerState<SupervisionScreen> {
                   const _TeamTab(),
                   _RoutesTab(period: _period),
                   _AlertsTab(period: _period),
-                  const _LocationTab(),
+                  if (showLocation) const _LocationTab(),
                 ],
               ),
             ),
@@ -102,6 +101,7 @@ class _SummaryTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final showLocation = ref.watch(sfaConfigProvider).locationTrackingEnabled;
     final summaryAsync = ref.watch(supervisionSummaryProvider(period));
     return RefreshIndicator(
       onRefresh: () async => ref.invalidate(supervisionSummaryProvider(period)),
@@ -130,21 +130,41 @@ class _SummaryTab extends ConsumerWidget {
                       children: [
                         Text(
                           'Total Tim • ${formatDate(summary.period.fromDate)} s/d ${formatDate(summary.period.toDate)}',
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 12,
                           runSpacing: 6,
                           children: [
-                            _stat('Target', formatMoney(totals.targetAmount, currency: 'IDR')),
-                            _stat('Capaian', formatMoney(totals.actualAmount, currency: 'IDR')),
-                            _stat('Capaian %', formatPercent(totals.achievementPct)),
-                            _stat('Piutang', formatMoney(totals.outstandingAmount, currency: 'IDR')),
-                            _stat('Call', '${totals.effectiveCalls}/${totals.totalCalls}'),
-                            _stat('Strike Rate', formatPercent(totals.strikeRate)),
+                            _stat(
+                              'Target',
+                              formatMoney(totals.targetAmount, currency: 'IDR'),
+                            ),
+                            _stat(
+                              'Capaian',
+                              formatMoney(totals.actualAmount, currency: 'IDR'),
+                            ),
+                            _stat(
+                              'Capaian %',
+                              formatPercent(totals.achievementPct),
+                            ),
+                            _stat(
+                              'Piutang',
+                              formatMoney(
+                                totals.outstandingAmount,
+                                currency: 'IDR',
+                              ),
+                            ),
+                            _stat(
+                              'Call',
+                              '${totals.effectiveCalls}/${totals.totalCalls}',
+                            ),
+                            _stat(
+                              'Strike Rate',
+                              formatPercent(totals.strikeRate),
+                            ),
                             _stat('Kunjungan', '${totals.completedVisits}'),
                           ],
                         ),
@@ -158,7 +178,8 @@ class _SummaryTab extends ConsumerWidget {
                   padding: EdgeInsets.all(24),
                   child: Text('Tidak ada anggota tim dalam scope Anda.'),
                 ),
-              for (final row in summary.rows) _SummaryRowCard(row: row),
+              for (final row in summary.rows)
+                _SummaryRowCard(row: row, showLocation: showLocation),
             ],
           );
         },
@@ -178,9 +199,10 @@ Widget _stat(String label, String value) {
 }
 
 class _SummaryRowCard extends StatelessWidget {
-  const _SummaryRowCard({required this.row});
+  const _SummaryRowCard({required this.row, required this.showLocation});
 
   final SalesSummaryRow row;
+  final bool showLocation;
 
   @override
   Widget build(BuildContext context) {
@@ -200,7 +222,9 @@ class _SummaryRowCard extends StatelessWidget {
                   ),
                 ),
                 StatusChip(
-                  label: row.clockedIn ? 'Hadir' : (row.clockedInLabel ?? 'Belum absen'),
+                  label: row.clockedIn
+                      ? 'Hadir'
+                      : (row.clockedInLabel ?? 'Belum absen'),
                   color: row.clockedIn ? Colors.green : Colors.blueGrey,
                 ),
               ],
@@ -211,9 +235,15 @@ class _SummaryRowCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 _stat('Target', formatMoney(row.targetAmount, currency: 'IDR')),
-                _stat('Capaian', formatMoney(row.actualAmount, currency: 'IDR')),
+                _stat(
+                  'Capaian',
+                  formatMoney(row.actualAmount, currency: 'IDR'),
+                ),
                 _stat('Capaian %', formatPercent(row.achievementPct)),
-                _stat('Piutang', formatMoney(row.outstandingAmount, currency: 'IDR')),
+                _stat(
+                  'Piutang',
+                  formatMoney(row.outstandingAmount, currency: 'IDR'),
+                ),
                 _stat('Target Call', '${row.targetCalls}'),
                 _stat('Total Call', '${row.totalCalls}'),
                 _stat('Additional', '${row.additionalCalls}'),
@@ -229,7 +259,7 @@ class _SummaryRowCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
-            if (row.lastLocation != null)
+            if (showLocation && row.lastLocation != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
@@ -251,6 +281,7 @@ class _TeamTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final showLocation = ref.watch(sfaConfigProvider).locationTrackingEnabled;
     final teamAsync = ref.watch(supervisionTeamProvider);
     return RefreshIndicator(
       onRefresh: () async => ref.invalidate(supervisionTeamProvider),
@@ -291,12 +322,16 @@ class _TeamTab extends ConsumerWidget {
                             Expanded(
                               child: Text(
                                 member.displayName,
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                             StatusChip(
                               label: member.clockedIn ? 'Hadir' : 'Belum absen',
-                              color: member.clockedIn ? Colors.green : Colors.blueGrey,
+                              color: member.clockedIn
+                                  ? Colors.green
+                                  : Colors.blueGrey,
                             ),
                             if (member.attendance?.mockToday ?? false) ...[
                               const SizedBox(width: 6),
@@ -317,13 +352,17 @@ class _TeamTab extends ConsumerWidget {
                         Text(
                           'Sinkron terakhir: ${formatDateTime(member.lastSync?.finishedAt)}',
                         ),
-                        if (member.consentGiven && member.lastLocation != null)
+                        if (showLocation &&
+                            member.consentGiven &&
+                            member.lastLocation != null)
                           Text(
                             'Lokasi terakhir: ${member.lastLocation!.latitude?.toStringAsFixed(5)}, '
                             '${member.lastLocation!.longitude?.toStringAsFixed(5)} '
                             '(${formatTime(member.lastLocation!.recordedAt)})',
-                          )
-                        else
+                          ),
+                        if (showLocation &&
+                            !(member.consentGiven &&
+                                member.lastLocation != null))
                           Text(
                             member.consentGiven
                                 ? 'Lokasi: belum ada titik pada jendela absensi.'
@@ -368,7 +407,9 @@ class _RoutesTab extends ConsumerWidget {
               children: const [
                 Padding(
                   padding: EdgeInsets.all(24),
-                  child: Text('Tidak ada rute atau kunjungan pada periode ini.'),
+                  child: Text(
+                    'Tidak ada rute atau kunjungan pada periode ini.',
+                  ),
                 ),
               ],
             );
@@ -392,7 +433,8 @@ class _RoutesTab extends ConsumerWidget {
                         Text(
                           [
                             if (group.routePlan != null) group.routePlan!,
-                            if (group.weekOfMonth != null) 'Minggu ${group.weekOfMonth}',
+                            if (group.weekOfMonth != null)
+                              'Minggu ${group.weekOfMonth}',
                             'Rencana ${group.summary.planned}',
                             'Dikunjungi ${group.summary.visited}',
                             'Selesai ${group.summary.completed}',
@@ -424,7 +466,8 @@ class _RoutesTab extends ConsumerWidget {
                                   stop.actualStatus ?? '-',
                                   if (stop.visit?.checkinTime != null)
                                     formatTime(stop.visit!.checkinTime),
-                                  if (stop.visit?.geoStatus != null) stop.visit!.geoStatus!,
+                                  if (stop.visit?.geoStatus != null)
+                                    stop.visit!.geoStatus!,
                                 ].join(' • '),
                               ),
                               trailing: StatusChip(
@@ -432,8 +475,8 @@ class _RoutesTab extends ConsumerWidget {
                                 color: stop.actualStatus == 'Completed'
                                     ? Colors.green
                                     : stop.actualStatus == 'Missed'
-                                        ? Colors.redAccent
-                                        : Colors.orange,
+                                    ? Colors.redAccent
+                                    : Colors.orange,
                               ),
                             ),
                         ],
@@ -447,12 +490,17 @@ class _RoutesTab extends ConsumerWidget {
                             ListTile(
                               dense: true,
                               contentPadding: EdgeInsets.zero,
-                              title: Text(visit.customerName ?? visit.customer ?? visit.name),
+                              title: Text(
+                                visit.customerName ??
+                                    visit.customer ??
+                                    visit.name,
+                              ),
                               subtitle: Text(
                                 [
                                   formatTime(visit.checkinTime),
                                   visit.status ?? '-',
-                                  if (visit.noOrderReason != null) visit.noOrderReason!,
+                                  if (visit.noOrderReason != null)
+                                    visit.noOrderReason!,
                                 ].join(' • '),
                               ),
                             ),
@@ -499,13 +547,22 @@ class _AlertsTab extends ConsumerWidget {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    StatusChip(label: 'Luar radius ${result.counts['outside_radius'] ?? 0}'),
                     StatusChip(
-                      label: 'Mock ${(result.counts['mock_location'] ?? 0) + (result.counts['mock_attendance'] ?? 0)}',
+                      label:
+                          'Luar radius ${result.counts['outside_radius'] ?? 0}',
+                    ),
+                    StatusChip(
+                      label:
+                          'Mock ${(result.counts['mock_location'] ?? 0) + (result.counts['mock_attendance'] ?? 0)}',
                       color: Colors.redAccent,
                     ),
-                    StatusChip(label: 'GPS mati ${result.counts['gps_off'] ?? 0}'),
-                    StatusChip(label: 'Outlet lama ${result.counts['stale_outlet'] ?? 0}'),
+                    StatusChip(
+                      label: 'GPS mati ${result.counts['gps_off'] ?? 0}',
+                    ),
+                    StatusChip(
+                      label:
+                          'Outlet lama ${result.counts['stale_outlet'] ?? 0}',
+                    ),
                   ],
                 ),
               ),
@@ -535,8 +592,8 @@ class _AlertsTab extends ConsumerWidget {
                       color: alert.severity == 'high'
                           ? Colors.redAccent
                           : alert.severity == 'warning'
-                              ? Colors.orange
-                              : Colors.blueGrey,
+                          ? Colors.orange
+                          : Colors.blueGrey,
                     ),
                   ),
                 ),
@@ -591,12 +648,18 @@ class _LocationTab extends ConsumerWidget {
                             Expanded(
                               child: Text(
                                 member.displayName,
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                             StatusChip(
-                              label: member.consentGiven ? 'Ada persetujuan' : 'Tanpa persetujuan',
-                              color: member.consentGiven ? Colors.green : Colors.blueGrey,
+                              label: member.consentGiven
+                                  ? 'Ada persetujuan'
+                                  : 'Tanpa persetujuan',
+                              color: member.consentGiven
+                                  ? Colors.green
+                                  : Colors.blueGrey,
                             ),
                           ],
                         ),
@@ -616,7 +679,9 @@ class _LocationTab extends ConsumerWidget {
                             'Titik lokasi tidak ditampilkan karena belum ada persetujuan.',
                           )
                         else if (member.pointCount == 0)
-                          const Text('Tidak ada titik lokasi dalam jendela absensi.')
+                          const Text(
+                            'Tidak ada titik lokasi dalam jendela absensi.',
+                          )
                         else ...[
                           Text('Jumlah titik: ${member.pointCount}'),
                           if (member.lastPoint != null)

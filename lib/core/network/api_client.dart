@@ -22,7 +22,8 @@ class ApiEnvelope {
     var payload = body;
     if (payload is Map) {
       final wrapper = Map<String, dynamic>.from(payload);
-      final isFrappeWrapper = wrapper.containsKey('message') &&
+      final isFrappeWrapper =
+          wrapper.containsKey('message') &&
           !wrapper.containsKey('status') &&
           !wrapper.containsKey('data') &&
           (wrapper.length == 1 || !wrapper.containsKey('exc_type'));
@@ -54,8 +55,13 @@ class ApiClient {
     this.onUnauthorized,
     Dio? dio,
   }) : _dio = dio ?? Dio() {
+    final normalizedServerUrl = normalizeServerUrl(serverUrl);
+    final urlError = validateServerUrl(normalizedServerUrl);
+    if (urlError != null) {
+      throw ArgumentError(urlError);
+    }
     _dio.options = BaseOptions(
-      baseUrl: normalizeServerUrl(serverUrl),
+      baseUrl: normalizedServerUrl,
       connectTimeout: const Duration(seconds: 20),
       sendTimeout: const Duration(seconds: 30),
       receiveTimeout: const Duration(seconds: 40),

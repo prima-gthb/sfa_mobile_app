@@ -1,0 +1,3 @@
+// Salin ke ios/Flutter/Local.xcconfig (tidak di-commit) lalu isi tim Apple rilis.
+// DEVELOPMENT_TEAM = ABCDE12345
+// PROVISIONING_PROFILE_SPECIFIER = SFA Mobile Distribution
