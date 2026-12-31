@@ -53,6 +53,7 @@ class ApiClient {
     required this.tokenReader,
     this.tokenRefresher,
     this.onUnauthorized,
+    this.headersReader,
     Dio? dio,
   }) : _dio = dio ?? Dio() {
     final normalizedServerUrl = normalizeServerUrl(serverUrl);
@@ -70,6 +71,10 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          final extraHeaders = await headersReader?.call();
+          if (extraHeaders != null && extraHeaders.isNotEmpty) {
+            options.headers.addAll(extraHeaders);
+          }
           final token = await tokenReader();
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
@@ -117,6 +122,7 @@ class ApiClient {
   final TokenReader tokenReader;
   final TokenRefresher? tokenRefresher;
   final void Function()? onUnauthorized;
+  final Future<Map<String, String>> Function()? headersReader;
   final Dio _dio;
 
   Future<bool> ping() async {

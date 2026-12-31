@@ -71,6 +71,12 @@ class _DeniedLocationService implements LocationService {
       code: 'denied',
     );
   }
+
+  @override
+  Stream<DeviceLocation> watchPosition({
+    required Duration interval,
+    required int distanceFilterMeters,
+  }) => const Stream.empty();
 }
 
 class _FixedLocationService implements LocationService {
@@ -82,6 +88,12 @@ class _FixedLocationService implements LocationService {
     isMocked: false,
     timestamp: DateTime(2026, 1, 1, 8),
   );
+
+  @override
+  Stream<DeviceLocation> watchPosition({
+    required Duration interval,
+    required int distanceFilterMeters,
+  }) => const Stream.empty();
 }
 
 Future<void> _pumpAt(

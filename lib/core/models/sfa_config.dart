@@ -33,9 +33,12 @@ class SfaConfig {
   bool get locationTrackingEnabled => asBool(settings['location_tracking_enabled']);
   int get locationUpdateIntervalSeconds =>
       asInt(settings['location_update_interval_seconds']) ?? 60;
+  int get locationDistanceFilterMeters =>
+      asInt(settings['location_distance_filter_meters']) ?? 25;
   int get locationBatchSize => asInt(settings['location_batch_size']) ?? 50;
   int get locationRetentionDays => asInt(settings['location_retention_days']) ?? 30;
   bool get requireLocationConsent => asBool(settings['require_location_consent']);
+  String get minAppVersion => asString(settings['min_app_version']) ?? '1.0.0';
   String get creditLimitAction =>
       (asString(settings['credit_limit_action']) ?? 'Warn').toLowerCase();
   int get offlineStockMaxAgeHours =>

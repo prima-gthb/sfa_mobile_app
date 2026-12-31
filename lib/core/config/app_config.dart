@@ -33,6 +33,7 @@ class AppConfig {
   static const keyExpiresAt = 'sfa_expires_at';
   static const keyDeviceId = 'sfa_device_id';
   static const keyPrinterMac = 'sfa_printer_mac';
+  static const keyDbEncryptionKey = 'sfa_db_encryption_key';
 
   static const minSearchLength = 2;
   static const searchDebounce = Duration(milliseconds: 350);

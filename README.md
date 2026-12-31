@@ -492,3 +492,78 @@ Validasi Tahap 6: `flutter analyze` bersih; **116 test Flutter lulus**; **69 tes
 `sfa_mobile` lulus**; konfigurasi XML Android dan plist iOS divalidasi (Android SDK tidak
 tersedia di lingkungan ini sehingga build APK release dilakukan di mesin ber-SDK dengan
 keystore rilis).
+
+## Pengerasan anti-fraud — Tahap 2 (selesai): kesiapan lapangan
+
+Catatan: bagian Tahap 6 di atas bersifat historis. Pada tahap ini layar **Supervisi** dan endpoint
+review/approval/rekonsiliasi dipindahkan ke Desk Frappe, tombol **Konfirmasi Pembayaran** dihapus dari
+layar Penagihan, dan pelacakan lokasi Flutter diaktifkan hanya antara absen masuk dan pulang dengan
+persetujuan pengguna. Default server `location_tracking_enabled` kini `1` untuk instalasi baru.
+
+Perubahan utama:
+- **Identitas perangkat & versi aplikasi**: versi aplikasi dinaikkan ke `1.0.0+1`. `ApiClient`
+  menerima `headersReader`; semua request membawa `X-SFA-Device-Id` (UUID persisten di secure
+  storage `sfa_device_id`), `X-SFA-App-Version` (versi build), dan `X-SFA-Platform`. Pengaturan
+  dibangun di `core/device/device_id.dart` (`buildSfaClientHeaders`) dan dipakai provider API serta
+  `AuthController`. Kegagalan bootstrap (mis. versi terlalu lama atau perangkat menunggu persetujuan
+  admin di Desk) ditampilkan sebagai error login; pengguna tidak dihapus antreannya.
+- **Enkripsi database lokal (SQLCipher)**: Drift memakai SQLCipher4 melalui hook pubspec
+  `sqlite3: source: sqlcipher4` (dependency langsung `sqlite3`; `sqlite3_flutter_libs` dihapus).
+  `openAppDatabase` membuat/menyimpan kunci hex 64 byte di secure storage
+  (`AppConfig.keyDbEncryptionKey`). Database plaintext lama (`SQLite format 3`) dimigrasikan dengan
+  `ATTACH ... KEY` + `sqlcipher_export`, diverifikasi, lalu file lama dihapus setelah sukses; bila
+  gagal file backup `.legacy` dipulihkan. Migrasi ini menjaga seluruh antrean, cache, dan skema Drift
+  v5 tetap utuh.
+- **Pelacakan lokasi terbatas jam kerja**:
+  - `LocationService.watchPosition` memakai `geolocator` stream dengan interval dan distance filter
+    dari `SFA Settings`; di Android menampilkan notifikasi foreground ongoing
+    ("SFA Mobile melacak lokasi") dengan wake lock.
+  - `features/location/`: `LocationRepository` (cache status consent + fallback offline, enqueue titik
+    ke outbox `location_point` dengan UUID dan waktu perangkat), `LocationConsentController`/card di
+    panel absensi, `LocationTrackingController`/`LocationTrackingHost` yang memulai/menghentikan
+    stream berdasarkan login + `location_tracking_enabled` + status absen masuk + consent.
+  - Titik lokasi masuk antrean lokal saat offline lalu terkirim lewat `sync.push` (idempotent);
+    sinkron otomatis di-debounce tiap 30 detik saat tracking aktif. Pelacakan berhenti saat absen
+    pulang, logout, consent tidak ada, atau setting server dimatikan. Mode `mock_location_action=Block`
+    mengabaikan titik mock dan menampilkan peringatan.
+  - Manifest Android menambah `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, dan
+    `POST_NOTIFICATIONS`.
+- **Crash/error logger tanpa data sensitif**: `core/diagnostics/crash_logger.dart` menyimpan log
+  JSONL maksimal 50 entri di application support (`diagnostics.log`), membersihkan HTML dan menyensor
+  token/password/secret/Bearer/email/telepon sebelum disimpan maupun dikirim. `main.dart` memasang
+  `FlutterError.onError`, `PlatformDispatcher.onError`, dan `runZonedGuarded`; log dikirim ke
+  `diagnostics.log_client_error` saat login/online dan dihapus lokal setelah sukses.
+- **Pemisahan operasional mobile vs Desk**:
+  - Hapus `lib/features/supervision/` (layar, provider, repository), route `/supervision`, menu
+    Supervisi, method supervision di `SfaApi`, dan invalidasi supervision di `SyncController`.
+  - Layar Order hanya menampilkan aksi workflow `Ajukan`/`Perbaiki`; tombol **Konfirmasi Pembayaran**
+    di layar Penagihan dihapus (draft dikonfirmasi Accounts User di Desk).
+  - `test/stage6_release_test.dart` dihapus karena menguji layar Supervisi; test API/model
+    disesuaikan dan fake `LocationService` menambahkan `watchPosition`.
+- **Signing release & HTTPS**: keystore release PKCS12 dibuat di luar repo
+  (`~/keys/sfa_mobile_release.p12`, permission 600) dan `android/key.properties` (gitignored,
+  permission 600) menunjuk ke file tersebut; `android/app/build.gradle.kts` sudah memakai
+  `signingConfigs.release` dari `key.properties`/environment. Aturan cleartext dari Tahap 6 tetap:
+  release/profile `usesCleartextTraffic=false` + `network_security_config` `false`; hanya debug yang
+  boleh cleartext lokal. Build APK release tidak dapat dijalankan di lingkungan ini karena Android
+  SDK/Java tidak tersedia, jadi verifikasi build release dilakukan di mesin ber-SDK.
+- **Dependency/versi**: `pubspec.yaml` versi `1.0.0+1`, `sqlite3` dependency langsung, hook SQLCipher4,
+  hapus `sqlite3_flutter_libs` (EOL); `pubspec.lock` ikut diperbarui.
+
+Test Flutter baru (`test/stage2_field_readiness_test.dart`, 7 test):
+- Header device/versi terkirim konsisten dan device ID persisten.
+- Migrasi database plaintext ke SQLCipher mempertahankan antrean dan KV; file hasil tidak dapat
+  dibaca tanpa kunci; reopen dengan kunci berhasil.
+- Crash logger menyensor data sensitif, menyimpan/memuat ulang, dan flush ke API lalu menghapus lokal.
+- Repository consent cache fallback offline dan enqueue titik lokasi dengan payload benar.
+- Kondisi `shouldTrackLocation` hanya aktif saat login, setting aktif, absen masuk, dan consent.
+- Controller tracking mengantre titik, update status, dan berhenti saat stop tanpa mengirim lagi.
+- Widget kartu consent pada 320 dp skala teks 1.5 dapat memberi persetujuan.
+
+Validasi Tahap 2:
+- `flutter analyze` bersih (0 issue).
+- **120 test Flutter lulus** (`flutter test`), termasuk test baru dan test lama yang disesuaikan.
+- **80 test backend `sfa_mobile` lulus** (79 test sebelumnya + test keamanan REST baru; lihat README
+  server untuk rincian dan langkah `bench migrate`/rollback).
+- Belum ada build APK/ipa yang dijalankan di lingkungan ini (Android SDK/Java tidak tersedia);
+  keystore dan konfigurasi signing sudah disiapkan di luar repo.

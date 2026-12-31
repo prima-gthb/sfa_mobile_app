@@ -347,16 +347,6 @@ void main() {
           },
         });
       }
-      if (path.endsWith('supervision.summary')) {
-        return _json({
-          'status': 'success',
-          'data': {
-            'period': {'period': 'week', 'from_date': '2026-12-28', 'to_date': '2027-01-03'},
-            'rows': [_summaryRow()],
-            'totals': {'total_calls': 2},
-          },
-        });
-      }
       if (path.endsWith('dashboard.me')) {
         return _json({
           'status': 'success',
@@ -399,12 +389,6 @@ void main() {
     final submitted = await api.submitPayment(name: 'ACC-PAY-1');
     expect(submitted.isSuccess, isTrue);
     expect(submitted.payment?.isSubmitted, isTrue);
-
-    final summary = await api.supervisionSummary(period: 'week', salesPerson: 'SP-1');
-    expect(summary.period.period, 'week');
-    expect(summary.rows.single.salesPerson, 'SP-1');
-    expect(requests.last.uri.queryParameters['period'], 'week');
-    expect(requests.last.uri.queryParameters['sales_person'], 'SP-1');
 
     final dashboard = await api.dashboardMe(period: 'month');
     expect(dashboard.period.period, 'month');

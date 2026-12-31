@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -39,6 +40,13 @@ class DeviceLocation {
 
 abstract class LocationService {
   Future<DeviceLocation> currentPosition();
+
+  /// Stream lokasi untuk pelacakan selama jam kerja.
+  /// Implementasi default tidak mengeluarkan titik (mis. pada fake test).
+  Stream<DeviceLocation> watchPosition({
+    required Duration interval,
+    required int distanceFilterMeters,
+  }) => const Stream.empty();
 }
 
 class GeolocatorLocationService implements LocationService {
@@ -80,6 +88,64 @@ class GeolocatorLocationService implements LocationService {
       isMocked: position.isMocked,
       timestamp: position.timestamp,
       gpsStatus: 'On',
+    );
+  }
+
+  @override
+  Stream<DeviceLocation> watchPosition({
+    required Duration interval,
+    required int distanceFilterMeters,
+  }) async* {
+    final enabled = await Geolocator.isLocationServiceEnabled();
+    if (!enabled) {
+      throw const LocationException(
+        'GPS tidak aktif. Aktifkan layanan lokasi perangkat.',
+        code: 'gps_off',
+      );
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.deniedForever) {
+      throw const LocationException(
+        'Izin lokasi ditolak permanen. Buka pengaturan aplikasi untuk mengaktifkannya.',
+        code: 'denied_forever',
+      );
+    }
+    if (permission == LocationPermission.denied) {
+      throw const LocationException(
+        'Izin lokasi diperlukan untuk pelacakan lokasi.',
+        code: 'denied',
+      );
+    }
+    final settings = defaultTargetPlatform == TargetPlatform.android
+        ? AndroidSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: distanceFilterMeters,
+            intervalDuration: interval,
+            foregroundNotificationConfig: const ForegroundNotificationConfig(
+              notificationTitle: 'SFA Mobile melacak lokasi',
+              notificationText:
+                  'Lokasi dicatat hanya selama absen masuk sampai absen pulang.',
+              notificationChannelName: 'Pelacakan Lokasi SFA',
+              setOngoing: true,
+              enableWakeLock: true,
+            ),
+          )
+        : LocationSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: distanceFilterMeters,
+          );
+    yield* Geolocator.getPositionStream(locationSettings: settings).map(
+      (position) => DeviceLocation(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        accuracy: position.accuracy,
+        isMocked: position.isMocked,
+        timestamp: position.timestamp,
+        gpsStatus: 'On',
+      ),
     );
   }
 }

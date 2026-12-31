@@ -31,6 +31,21 @@ class SfaApi {
   Future<SfaConfig> fetchConfig() async =>
       SfaConfig.fromJson(_map(await client.getData('auth.app_config')));
 
+  Future<Map<String, dynamic>> logClientError({
+    required String message,
+    String? stack,
+    String? context,
+  }) async => _map(
+    await client.postData(
+      'diagnostics.log_client_error',
+      data: {
+        'message': message,
+        'stack': ?stack,
+        'context': ?context,
+      },
+    ),
+  );
+
   // ----------------------------------------------------------------- outlets
   Future<List<Outlet>> listOutlets({
     String? search,
@@ -365,115 +380,6 @@ class SfaApi {
       data: {'name': name, 'uuid': uuid},
     );
     return _paymentMutation(envelope);
-  }
-
-  // -------------------------------------------------------------- supervision
-  Future<SupervisionSummary> supervisionSummary({
-    String period = 'today',
-    String? fromDate,
-    String? toDate,
-    String? salesPerson,
-  }) async {
-    final data = await client.getData(
-      'supervision.summary',
-      query: {
-        'period': period,
-        'from_date': fromDate,
-        'to_date': toDate,
-        'sales_person': salesPerson,
-      },
-    );
-    return SupervisionSummary.fromJson(_map(data));
-  }
-
-  Future<SupervisionTeam> supervisionTeam() async =>
-      SupervisionTeam.fromJson(_map(await client.getData('supervision.team')));
-
-  Future<SupervisionCalls> supervisionCalls({
-    String period = 'today',
-    String? fromDate,
-    String? toDate,
-    String? salesPerson,
-  }) async {
-    final data = await client.getData(
-      'supervision.calls',
-      query: {
-        'period': period,
-        'from_date': fromDate,
-        'to_date': toDate,
-        'sales_person': salesPerson,
-      },
-    );
-    return SupervisionCalls.fromJson(_map(data));
-  }
-
-  Future<List<SupervisionVisit>> supervisionVisits({
-    String period = 'today',
-    String? fromDate,
-    String? toDate,
-    String? salesPerson,
-    int limit = 200,
-  }) async {
-    final data = await client.getData(
-      'supervision.visits',
-      query: {
-        'period': period,
-        'from_date': fromDate,
-        'to_date': toDate,
-        'sales_person': salesPerson,
-        'limit': limit,
-      },
-    );
-    return asList(_map(data)['visits'])
-        .map((e) => SupervisionVisit.fromJson(_map(e)))
-        .toList();
-  }
-
-  Future<SupervisionRoutes> supervisionRoutes({
-    String period = 'today',
-    String? fromDate,
-    String? toDate,
-    String? salesPerson,
-  }) async {
-    final data = await client.getData(
-      'supervision.routes',
-      query: {
-        'period': period,
-        'from_date': fromDate,
-        'to_date': toDate,
-        'sales_person': salesPerson,
-      },
-    );
-    return SupervisionRoutes.fromJson(_map(data));
-  }
-
-  Future<SupervisionAlertResult> supervisionAlerts({
-    String period = 'today',
-    String? fromDate,
-    String? toDate,
-    String? salesPerson,
-  }) async {
-    final data = await client.getData(
-      'supervision.alerts',
-      query: {
-        'period': period,
-        'from_date': fromDate,
-        'to_date': toDate,
-        'sales_person': salesPerson,
-      },
-    );
-    return SupervisionAlertResult.fromJson(_map(data));
-  }
-
-  Future<SupervisionLocation> supervisionLocation({
-    String? date,
-    String? salesPerson,
-  }) async {
-    final data = await client.getData(
-      'supervision.location',
-      query: {'date': date, 'sales_person': salesPerson},
-    );
-    return SupervisionLocation.fromJson(_map(data));
   }
 
   // --------------------------------------------------------------- dashboard

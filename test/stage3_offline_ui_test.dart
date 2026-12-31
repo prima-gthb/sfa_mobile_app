@@ -56,6 +56,12 @@ class _FixedLocationService implements LocationService {
         isMocked: false,
         timestamp: DateTime(2026, 1, 1, 8),
       );
+
+  @override
+  Stream<DeviceLocation> watchPosition({
+    required Duration interval,
+    required int distanceFilterMeters,
+  }) => const Stream.empty();
 }
 
 const _localUuid = 'local-visit-uuid';

@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/auth_controller.dart';
 import 'db/owner_scope.dart';
+import 'device/device_id.dart';
 import 'network/api_client.dart';
 import 'network/sfa_api.dart';
+import 'storage/session_store.dart';
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final auth = ref.watch(authControllerProvider);
@@ -15,6 +17,8 @@ final apiClientProvider = Provider<ApiClient>((ref) {
         ref.read(authControllerProvider.notifier).refreshTokens(),
     onUnauthorized: () =>
         ref.read(authControllerProvider.notifier).forceLogout(),
+    headersReader: () async =>
+        buildSfaClientHeaders(ref.read(sessionStoreProvider)),
   );
 });
 

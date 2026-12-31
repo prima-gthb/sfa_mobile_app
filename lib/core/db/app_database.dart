@@ -1,17 +1,21 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
+import '../config/app_config.dart';
 import '../models/outlet.dart';
 import '../models/sales_order.dart';
 import '../models/stock.dart';
 import '../models/today_route.dart';
 import '../models/visit.dart';
+import '../storage/session_store.dart';
 import 'owner_scope.dart';
 
 part 'app_database.g.dart';
@@ -1328,11 +1332,113 @@ class AppDatabase extends _$AppDatabase {
   );
 }
 
-Future<AppDatabase> openAppDatabase() async {
-  final dir = await getApplicationDocumentsDirectory();
+const _sqlitePlainHeader = 'SQLite format 3\u0000';
+
+Future<String> _getOrCreateDbKey(SessionStore store) async {
+  final existing = await store.read(AppConfig.keyDbEncryptionKey);
+  if (existing != null && RegExp(r'^[0-9a-f]{64}$').hasMatch(existing)) {
+    return existing;
+  }
+  final random = Random.secure();
+  final bytes = List<int>.generate(32, (_) => random.nextInt(256));
+  final key = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  await store.write(AppConfig.keyDbEncryptionKey, key);
+  return key;
+}
+
+Future<bool> isPlaintextSqliteFile(File file) async {
+  if (!await file.exists()) return false;
+  final handle = await file.open();
+  try {
+    final header = await handle.read(16);
+    return header.length >= 16 &&
+        String.fromCharCodes(header) == _sqlitePlainHeader;
+  } finally {
+    await handle.close();
+  }
+}
+
+String _sqlcipherKeyClause(String keyHex) {
+  if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(keyHex)) {
+    throw ArgumentError('Kunci database tidak valid.');
+  }
+  return 'x\'$keyHex\'';
+}
+
+Future<void> migratePlainDatabaseToEncrypted({
+  required File source,
+  required File target,
+  required String keyHex,
+}) async {
+  if (await target.exists()) {
+    await target.delete();
+  }
+  final sourceDb = sqlite.sqlite3.open(source.path);
+  try {
+    sourceDb.execute(
+      'ATTACH DATABASE ? AS encrypted KEY "${_sqlcipherKeyClause(keyHex)}"',
+      [target.path],
+    );
+    sourceDb.select("SELECT sqlcipher_export('encrypted')");
+    sourceDb.execute('DETACH DATABASE encrypted');
+  } finally {
+    sourceDb.close();
+  }
+  final verify = sqlite.sqlite3.open(target.path);
+  try {
+    verify.execute('PRAGMA key = "${_sqlcipherKeyClause(keyHex)}"');
+    verify.select('SELECT count(*) FROM sqlite_master');
+  } finally {
+    verify.close();
+  }
+}
+
+Future<void> migrateLegacyDatabaseIfNeeded(File dbFile, String keyHex) async {
+  if (!await isPlaintextSqliteFile(dbFile)) return;
+  final temp = File('${dbFile.path}.enc.tmp');
+  final backup = File('${dbFile.path}.legacy');
+  if (await temp.exists()) await temp.delete();
+  if (await backup.exists()) await backup.delete();
+  await migratePlainDatabaseToEncrypted(
+    source: dbFile,
+    target: temp,
+    keyHex: keyHex,
+  );
+  await dbFile.rename(backup.path);
+  try {
+    await temp.rename(dbFile.path);
+    final verify = sqlite.sqlite3.open(dbFile.path);
+    try {
+      verify.execute('PRAGMA key = "${_sqlcipherKeyClause(keyHex)}"');
+      verify.select('SELECT count(*) FROM sqlite_master');
+    } finally {
+      verify.close();
+    }
+    await backup.delete();
+  } catch (_) {
+    if (await dbFile.exists()) await dbFile.delete();
+    if (await backup.exists()) await backup.rename(dbFile.path);
+    rethrow;
+  }
+}
+
+Future<AppDatabase> openAppDatabase(
+  SessionStore store, {
+  Directory? directory,
+}) async {
+  final dir = directory ?? await getApplicationDocumentsDirectory();
+  final keyHex = await _getOrCreateDbKey(store);
   final file = File(p.join(dir.path, 'sfa_mobile.sqlite'));
+  await migrateLegacyDatabaseIfNeeded(file, keyHex);
   return AppDatabase(
-    LazyDatabase(() async => NativeDatabase.createInBackground(file)),
+    LazyDatabase(
+      () async => NativeDatabase.createInBackground(
+        file,
+        setup: (db) {
+          db.execute('PRAGMA key = "${_sqlcipherKeyClause(keyHex)}"');
+        },
+      ),
+    ),
   );
 }
 

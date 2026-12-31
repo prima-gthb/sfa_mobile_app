@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:uuid/uuid.dart';
 
 import '../config/app_config.dart';
@@ -10,3 +12,9 @@ Future<String> getOrCreateDeviceId(SessionStore store) async {
   await store.write(AppConfig.keyDeviceId, id);
   return id;
 }
+
+Future<Map<String, String>> buildSfaClientHeaders(SessionStore store) async => {
+  'X-SFA-Device-Id': await getOrCreateDeviceId(store),
+  'X-SFA-App-Version': AppConfig.appVersion,
+  'X-SFA-Platform': Platform.operatingSystem,
+};

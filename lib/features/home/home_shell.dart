@@ -173,12 +173,6 @@ class _HomeMenuGrid extends StatelessWidget {
         icon: Icons.request_quote_outlined,
         onTap: () => context.push('/billing'),
       ),
-      if (profile?.isSalesManager ?? false)
-        (
-          label: 'Supervisi',
-          icon: Icons.supervisor_account_outlined,
-          onTap: () => context.push('/supervision'),
-        ),
       if (profile?.isCanvasser ?? false)
         (
           label: 'Canvass',

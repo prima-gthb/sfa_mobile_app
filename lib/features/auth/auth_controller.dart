@@ -7,6 +7,7 @@ import '../../core/auth/oauth_service.dart';
 import '../../core/auth/pkce.dart';
 import '../../core/config/app_config.dart';
 import '../../core/db/app_database.dart';
+import '../../core/device/device_id.dart';
 import '../../core/db/owner_scope.dart';
 import '../../core/models/sfa_config.dart';
 import '../../core/models/user_profile.dart';
@@ -114,7 +115,11 @@ class AuthController extends Notifier<AuthState> {
         }
       }
       await _clearSession(serverUrl: serverUrl);
-      state = AuthState(status: AuthStatus.loggedOut, serverUrl: serverUrl);
+      state = AuthState(
+        status: AuthStatus.loggedOut,
+        serverUrl: serverUrl,
+        error: _errorMessage(e),
+      );
     }
   }
 
@@ -337,6 +342,8 @@ class AuthController extends Notifier<AuthState> {
     tokenReader: () async => state.tokens?.accessToken,
     tokenRefresher: refreshTokens,
     onUnauthorized: forceLogout,
+    headersReader: () async =>
+        buildSfaClientHeaders(ref.read(sessionStoreProvider)),
   );
 
   Future<void> _loadProfile() async {

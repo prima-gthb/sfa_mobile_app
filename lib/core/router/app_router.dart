@@ -26,7 +26,6 @@ import '../../features/outlets/outlet_detail_screen.dart';
 import '../../core/printer/print_receipt_screen.dart';
 import '../../core/models/sales_order.dart';
 import '../../features/stock/stock_search_screen.dart';
-import '../../features/supervision/supervision_screen.dart';
 import '../../features/visits/checkin_screen.dart';
 import '../../features/visits/visit_detail_screen.dart';
 
@@ -65,7 +64,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/attendance', builder: (_, _) => const AttendanceScreen()),
       GoRoute(path: '/dashboard', builder: (_, _) => const DashboardScreen()),
       GoRoute(path: '/billing', builder: (_, _) => const BillingScreen()),
-      GoRoute(path: '/supervision', builder: (_, _) => const SupervisionScreen()),
       GoRoute(path: '/canvass', builder: (_, _) => const CanvassScreen()),
       GoRoute(path: '/canvass-invoice', builder: (_, _) => const CanvassInvoiceScreen()),
       GoRoute(path: '/canvass-payment', builder: (_, _) => const CanvassPaymentScreen()),

@@ -279,7 +279,9 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
                             : const Icon(Icons.picture_as_pdf_outlined),
                         label: const Text('Bagikan PDF'),
                       ),
-                      for (final action in result.actions)
+                      for (final action in result.actions.where(
+                        (item) => item.action == 'Ajukan' || item.action == 'Perbaiki',
+                      ))
                         FilledButton.icon(
                           key: Key('orderWorkflowButton-${action.action}'),
                           onPressed: busy ? null : () => _runWorkflow(action),

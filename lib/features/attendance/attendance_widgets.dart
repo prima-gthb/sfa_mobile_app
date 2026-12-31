@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config_providers.dart';
 import '../../core/geo/location_service.dart';
 import '../../core/models/attendance.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
+import '../location/location_consent_card.dart';
 import 'attendance_actions.dart';
 import 'attendance_providers.dart';
 
@@ -86,6 +88,7 @@ class _AttendanceActionPanelState extends ConsumerState<AttendanceActionPanel> {
   }
 
   Widget _buildData(BuildContext context, AttendanceStatus status) {
+    final config = ref.watch(sfaConfigProvider);
     final last = status.lastLog;
     final subtitle = status.clockedIn
         ? 'Sudah absen masuk${last != null ? ' pukul ${formatTime(last.time)}' : ''}'
@@ -139,6 +142,8 @@ class _AttendanceActionPanelState extends ConsumerState<AttendanceActionPanel> {
                   label: const Text('Absen Masuk'),
                 ),
         ),
+        if (config.locationTrackingEnabled || config.requireLocationConsent)
+          const LocationConsentCard(),
       ],
     );
   }

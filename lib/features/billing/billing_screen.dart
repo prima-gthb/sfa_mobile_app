@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../auth/auth_controller.dart';
 import '../../core/models/billing.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
@@ -17,52 +16,10 @@ class BillingScreen extends ConsumerStatefulWidget {
 
 class _BillingScreenState extends ConsumerState<BillingScreen> {
   bool _onlyOverdue = false;
-  bool _busy = false;
 
   Future<void> _refresh() async {
     ref.invalidate(billingOutstandingProvider);
     ref.invalidate(paymentDraftsProvider);
-  }
-
-  Future<void> _submitPayment(PaymentEntryDraft payment) async {
-    if (_busy) return;
-    final confirmed = await showConfirmationDialog(
-      context,
-      title: 'Konfirmasi Pembayaran?',
-      message:
-          'Konfirmasi pembayaran '
-          '${formatMoney(payment.receivedAmount, currency: 'IDR')} untuk '
-          '${payment.customerName ?? payment.customer}?',
-      confirmLabel: 'Konfirmasi',
-      confirmKey: const Key('confirmSubmitPaymentButton'),
-    );
-    if (!confirmed || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      final outcome = await ref
-          .read(billingRepositoryProvider)
-          .submitPayment(name: payment.name);
-      if (!mounted) return;
-      if (outcome.isSynced) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pembayaran dikonfirmasi.')),
-        );
-        ref.invalidate(billingOutstandingProvider);
-        ref.invalidate(paymentDraftsProvider);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(outcome.message ?? 'Gagal konfirmasi pembayaran.'),
-          ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.toString())));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   @override
@@ -70,8 +27,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final outstandingAsync = ref.watch(
       billingOutstandingProvider(_onlyOverdue),
     );
-    final profile = ref.watch(authControllerProvider).profile;
-    final canSubmit = profile?.isAccountsUser ?? false;
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -110,11 +65,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 ],
               ),
             ),
-            _PaymentDraftsTab(
-              canSubmit: canSubmit,
-              busy: _busy,
-              onSubmit: _submitPayment,
-            ),
+            const _PaymentDraftsTab(),
           ],
         ),
       ),
@@ -274,15 +225,7 @@ class _InvoiceCard extends StatelessWidget {
 }
 
 class _PaymentDraftsTab extends ConsumerWidget {
-  const _PaymentDraftsTab({
-    required this.canSubmit,
-    required this.busy,
-    required this.onSubmit,
-  });
-
-  final bool canSubmit;
-  final bool busy;
-  final Future<void> Function(PaymentEntryDraft payment) onSubmit;
+  const _PaymentDraftsTab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -316,13 +259,15 @@ class _PaymentDraftsTab extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.only(bottom: 24),
             children: [
-              for (final payment in payments)
-                _PaymentDraftCard(
-                  payment: payment,
-                  canSubmit: canSubmit,
-                  busy: busy,
-                  onSubmit: onSubmit,
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 12, 12, 4),
+                child: Text(
+                  'Konfirmasi draft pembayaran dilakukan oleh Accounts di Desk Frappe.',
+                  style: TextStyle(fontSize: 12),
                 ),
+              ),
+              for (final payment in payments)
+                _PaymentDraftCard(payment: payment),
             ],
           );
         },
@@ -332,17 +277,9 @@ class _PaymentDraftsTab extends ConsumerWidget {
 }
 
 class _PaymentDraftCard extends StatelessWidget {
-  const _PaymentDraftCard({
-    required this.payment,
-    required this.canSubmit,
-    required this.busy,
-    required this.onSubmit,
-  });
+  const _PaymentDraftCard({required this.payment});
 
   final PaymentEntryDraft payment;
-  final bool canSubmit;
-  final bool busy;
-  final Future<void> Function(PaymentEntryDraft payment) onSubmit;
 
   @override
   Widget build(BuildContext context) {
@@ -400,18 +337,6 @@ class _PaymentDraftCard extends StatelessWidget {
                     if (payment.remarks != null) payment.remarks!,
                   ].join(' • '),
                   style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            if (payment.isDraft && canSubmit)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: FilledButton.icon(
-                    onPressed: busy ? null : () => onSubmit(payment),
-                    icon: const Icon(Icons.verified_outlined),
-                    label: const Text('Konfirmasi Pembayaran'),
-                  ),
                 ),
               ),
           ],

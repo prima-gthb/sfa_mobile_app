@@ -10,7 +10,6 @@ import '../billing/billing_providers.dart';
 import '../canvass/canvass_providers.dart';
 import '../dashboard/dashboard_providers.dart';
 import '../orders/order_providers.dart';
-import '../supervision/supervision_providers.dart';
 import '../visits/visit_providers.dart';
 import 'sync_repository.dart';
 
@@ -124,12 +123,6 @@ class SyncController extends Notifier<SyncState> {
     ref.invalidate(billingOutstandingProvider);
     ref.invalidate(paymentModesProvider);
     ref.invalidate(paymentDraftsProvider);
-    ref.invalidate(supervisionSummaryProvider);
-    ref.invalidate(supervisionCallsProvider);
-    ref.invalidate(supervisionRoutesProvider);
-    ref.invalidate(supervisionAlertsProvider);
-    ref.invalidate(supervisionLocationProvider);
-    ref.invalidate(supervisionTeamProvider);
     ref.invalidate(dashboardProvider);
     ref.invalidate(canvassCurrentProvider);
     ref.invalidate(canvassVehicleStockProvider);
