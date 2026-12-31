@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config_providers.dart';
+import '../../core/models/expense.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
@@ -24,7 +25,7 @@ class _ExpenseScreenState extends ConsumerState<ExpenseScreen> {
   final _remark = TextEditingController();
   String _uuid = const Uuid().v4();
   String? _expenseType;
-  DateTime _expenseDate = DateTime.now();
+  DateTime _expenseDate = expenseDateOnly(DateTime.now());
   bool _submitting = false;
   String? _error;
 
@@ -37,7 +38,7 @@ class _ExpenseScreenState extends ConsumerState<ExpenseScreen> {
   }
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
+    final now = expenseDateOnly(DateTime.now());
     final picked = await showDatePicker(
       context: context,
       initialDate: _expenseDate.isAfter(now) ? now : _expenseDate,
@@ -61,8 +62,7 @@ class _ExpenseScreenState extends ConsumerState<ExpenseScreen> {
       setState(() => _error = 'Nominal biaya harus lebih dari 0.');
       return;
     }
-    final today = DateTime.now();
-    if (_expenseDate.isAfter(DateTime(today.year, today.month, today.day))) {
+    if (isExpenseDateInFuture(_expenseDate)) {
       setState(() => _error = 'Tanggal biaya tidak boleh di masa depan.');
       return;
     }
@@ -127,7 +127,7 @@ class _ExpenseScreenState extends ConsumerState<ExpenseScreen> {
       _amount.clear();
       _description.clear();
       _remark.clear();
-      _expenseDate = DateTime.now();
+      _expenseDate = expenseDateOnly(DateTime.now());
       if (!keepType) _expenseType = null;
       _error = null;
     });

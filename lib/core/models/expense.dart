@@ -164,3 +164,12 @@ class ExpenseClaimMutationResult {
   bool get isSynced => status == 'success' || status == 'exists';
   bool get isPending => status == 'pending';
 }
+
+
+DateTime expenseDateOnly(DateTime value) =>
+    DateTime(value.year, value.month, value.day);
+
+bool isExpenseDateInFuture(DateTime expenseDate, {DateTime? now}) {
+  final today = expenseDateOnly(now ?? DateTime.now());
+  return expenseDateOnly(expenseDate).isAfter(today);
+}

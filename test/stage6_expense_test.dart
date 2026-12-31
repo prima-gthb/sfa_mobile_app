@@ -102,6 +102,13 @@ Map<String, dynamic> _claimJson(String name, Map<String, dynamic> payload) => {
     };
 
 void main() {
+  test('tanggal biaya hari ini dengan jam tidak dianggap masa depan', () {
+    final now = DateTime(2027, 1, 1, 9, 30);
+    expect(isExpenseDateInFuture(DateTime(2027, 1, 1, 1, 28), now: now), isFalse);
+    expect(expenseDateOnly(DateTime(2027, 1, 1, 1, 28)), DateTime(2027, 1, 1));
+    expect(isExpenseDateInFuture(DateTime(2027, 1, 2), now: now), isTrue);
+  });
+
   test('ExpenseOptions dan ExpenseClaim membaca respons API', () {
     final options = ExpenseOptions.fromJson({
       'expense_types': [

@@ -422,6 +422,13 @@ class OrderResult {
   factory OrderResult.fromJson(Map<String, dynamic> json) {
     final orderRaw = asMap(json['order']);
     final creditRaw = json['credit'];
+    final actions = <OrderWorkflowAction>[];
+    final seenActions = <String>{};
+    for (final raw in asList(json['actions'])) {
+      final action = OrderWorkflowAction.fromJson(asMap(raw));
+      if (action.action.isEmpty || !seenActions.add(action.action)) continue;
+      actions.add(action);
+    }
     return OrderResult(
       order: SalesOrder.fromJson(orderRaw),
       warnings: asList(json['warnings'])
@@ -433,10 +440,7 @@ class OrderResult {
       comments: asList(json['comments'])
           .map((e) => OrderComment.fromJson(asMap(e)))
           .toList(),
-      actions: asList(json['actions'])
-          .map((e) => OrderWorkflowAction.fromJson(asMap(e)))
-          .where((e) => e.action.isNotEmpty)
-          .toList(),
+      actions: actions,
       editable: json.containsKey('editable') ? asBool(json['editable']) : null,
     );
   }

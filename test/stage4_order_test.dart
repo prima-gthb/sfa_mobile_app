@@ -205,6 +205,15 @@ void main() {
     expect(result.actions.single.action, 'Ajukan');
     expect(result.actions.single.nextState, 'Menunggu Persetujuan');
 
+    final duplicate = _orderDetail(
+      actions: const [
+        {'action': 'Ajukan', 'next_state': 'Menunggu Persetujuan', 'allowed': 'Sales User'},
+        {'action': 'Ajukan', 'next_state': 'Menunggu Persetujuan', 'allowed': 'Canvasser'},
+      ],
+    ).result;
+    expect(duplicate.actions, hasLength(1));
+    expect(duplicate.actions.single.allowed, 'Sales User');
+
     final submitted = _orderDetail(
       editable: false,
       workflowState: 'Disetujui',
