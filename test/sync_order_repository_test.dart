@@ -424,10 +424,7 @@ void main() {
 
     await syncRepo.pullMasters();
 
-    expect(
-      (await db.getCachedCatalogItems(owner: testOwner)).map((e) => e.itemCode),
-      ['A1'],
-    );
+    expect(await db.getCachedCatalogItems(owner: testOwner), isEmpty);
     expect(await db.getKv(catalogFullRefreshPendingKey, owner: testOwner, ), '0');
 
     final entries = await db.getOutboxEntries(owner: testOwner);

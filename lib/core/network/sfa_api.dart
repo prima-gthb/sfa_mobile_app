@@ -3,6 +3,7 @@ import '../models/billing.dart';
 import '../models/canvass.dart';
 import '../models/credit.dart';
 import '../models/outlet.dart';
+import '../models/outlet_history.dart';
 import '../models/sales_order.dart';
 import '../models/sfa_config.dart';
 import '../models/stock.dart';
@@ -46,6 +47,14 @@ class SfaApi {
   Future<OutletDetail> outletDetail(String customer) async {
     final data = await client.getData('outlet.outlet_detail', query: {'customer': customer});
     return OutletDetail.fromJson(_map(data));
+  }
+
+  Future<OutletHistory> outletHistory(String customer, {int limit = 25}) async {
+    final data = await client.getData(
+      'outlet.history',
+      query: {'customer': customer, 'limit': limit},
+    );
+    return OutletHistory.fromJson(_map(data));
   }
 
   Future<List<Outlet>> nearbyOutlets({

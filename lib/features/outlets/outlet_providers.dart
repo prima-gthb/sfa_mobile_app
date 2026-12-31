@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/outlet.dart';
+import '../../core/models/outlet_history.dart';
 import 'outlet_repository.dart';
 
 final outletsQueryProvider =
@@ -11,4 +12,9 @@ final outletsQueryProvider =
 final outletDetailProvider =
     FutureProvider.autoDispose.family<OutletDetail, String>((ref, customer) {
   return ref.watch(outletRepositoryProvider).getOutletDetail(customer);
+});
+
+final outletHistoryProvider =
+    FutureProvider.autoDispose.family<OutletHistory, String>((ref, customer) {
+  return ref.watch(outletRepositoryProvider).history(customer);
 });

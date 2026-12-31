@@ -620,6 +620,10 @@ class AppDatabase extends _$AppDatabase {
     bool replace = false,
   }) async {
     final now = syncedAt ?? DateTime.now();
+    final disabledCodes = items
+        .where((item) => item.disabled && item.itemCode.isNotEmpty)
+        .map((item) => item.itemCode)
+        .toList();
     await transaction(() async {
       if (replace) {
         await (delete(cachedCatalogItems)..where(
@@ -629,11 +633,14 @@ class AppDatabase extends _$AppDatabase {
             ))
             .go();
       }
+      if (disabledCodes.isNotEmpty) {
+        await _deleteInactiveItems(disabledCodes, owner);
+      }
       await batch((batch) {
         batch.insertAllOnConflictUpdate(
           cachedCatalogItems,
           items
-              .where((item) => item.itemCode.isNotEmpty)
+              .where((item) => item.itemCode.isNotEmpty && !item.disabled)
               .map(
                 (item) => CachedCatalogItemsCompanion.insert(
                   ownerServer: Value(owner.server),
@@ -661,6 +668,39 @@ class AppDatabase extends _$AppDatabase {
         );
       });
     });
+  }
+
+  Future<void> removeInactiveItems(
+    Iterable<String> itemCodes, {
+    required OwnerScope owner,
+  }) async {
+    final codes = itemCodes
+        .map((code) => code.trim())
+        .where((code) => code.isNotEmpty)
+        .toSet()
+        .toList();
+    if (codes.isEmpty) return;
+    await transaction(() => _deleteInactiveItems(codes, owner));
+  }
+
+  Future<void> _deleteInactiveItems(
+    List<String> codes,
+    OwnerScope owner,
+  ) async {
+    await (delete(cachedCatalogItems)..where(
+          (t) =>
+              t.ownerServer.equals(owner.server) &
+              t.ownerUser.equals(owner.user) &
+              t.itemCode.isIn(codes),
+        ))
+        .go();
+    await (delete(cachedStockOffers)..where(
+          (t) =>
+              t.ownerServer.equals(owner.server) &
+              t.ownerUser.equals(owner.user) &
+              t.itemCode.isIn(codes),
+        ))
+        .go();
   }
 
   Future<List<CatalogItem>> getCachedCatalogItems({
@@ -852,12 +892,28 @@ class AppDatabase extends _$AppDatabase {
   }) async {
     final now = syncedAt ?? DateTime.now();
     final key = customer.trim();
-    await batch((batch) {
-      batch.insertAllOnConflictUpdate(
-        cachedStockOffers,
-        items
-            .where((item) => item.itemCode.isNotEmpty)
-            .map(
+    final disabledCodes = items
+        .where((item) => item.disabled && item.itemCode.isNotEmpty)
+        .map((item) => item.itemCode)
+        .toSet()
+        .toList();
+    await transaction(() async {
+      if (disabledCodes.isNotEmpty) {
+        await (delete(cachedStockOffers)..where(
+              (t) =>
+                  t.ownerServer.equals(owner.server) &
+                  t.ownerUser.equals(owner.user) &
+                  t.customer.equals(key) &
+                  t.itemCode.isIn(disabledCodes),
+            ))
+            .go();
+      }
+      await batch((batch) {
+        batch.insertAllOnConflictUpdate(
+          cachedStockOffers,
+          items
+              .where((item) => item.itemCode.isNotEmpty && !item.disabled)
+              .map(
               (item) => CachedStockOffersCompanion.insert(
                 ownerServer: Value(owner.server),
                 ownerUser: Value(owner.user),
@@ -876,6 +932,7 @@ class AppDatabase extends _$AppDatabase {
             )
             .toList(),
       );
+      });
     });
   }
 

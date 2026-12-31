@@ -407,3 +407,38 @@ Layar baru ubah draft: ![Ubah draft order](docs/screenshots/tahap-4/after_order_
 Validasi Tahap 4: `flutter analyze` bersih; **105 test Flutter lulus**; **68 test backend
 `sfa_mobile` lulus**; migrasi site dev membuat Workflow `SFA Sales Order Approval` beserta state,
 transisi, dan custom field `Sales Order.workflow_state`.
+
+## Tahap 5 (selesai) — data outlet dan produk
+
+Tidak ada screenshot pada tahap ini (sesuai permintaan). Tidak ada dependency, DocType, atau
+custom field baru.
+
+- **Riwayat order & faktur per outlet**: detail outlet menampilkan bagian **Riwayat Outlet** berisi
+  **Riwayat Order (n)** dari Sales Order dan **Riwayat Faktur (n)** dari Sales Invoice untuk outlet
+  tersebut (`outlet.history`), lengkap dengan tanggal, nominal, status/workflow, status faktur
+  (Draft/Lunas/Belum lunas/Jatuh tempo/Retur) dan sisa piutang. Order dapat diketuk untuk membuka
+  detail order; keadaan kosong dan error dengan tombol coba lagi tersedia. Layout diuji pada 320 dp
+  skala 1.5 tanpa overflow. Model baru: `lib/core/models/outlet_history.dart`; provider
+  `outletHistoryProvider`.
+- **Cek Stok hanya item aktif**: toggle "Hanya produk aktif" dihapus dari layar Cek Stok; pencarian
+  nama/kode/barcode selalu memakai item aktif (`disabled = 0`, `is_sales_item = 1`). Cache katalog
+  dan cache penawaran stok tidak pernah menyimpan item nonaktif: `cacheCatalogItems`/
+  `cacheStockOffers` menghapus item nonaktif yang sudah ada, dan `sync.pull` menyertakan
+  `inactive_item_codes` sehingga item yang dinonaktifkan (atau bukan item penjualan) dihapus dari
+  cache katalog + penawaran. Order offline yang berisi item yang kemudian nonaktif tetap ditandai
+  **review** sebelum item dihapus dari cache.
+- **Promo & target**: audit memastikan promo tetap diambil dari **Pricing Rule** lewat mesin harga
+  ERPNext (`get_pricing_details`, `sync.pull` `pricing_rules`, tampilan promo Cek Stok) dan target
+  dari **Sales Person → targets** (Target Detail + Monthly Distribution) lewat
+  `supervision.get_target_amount` (dipakai dashboard & laporan). Test server yang sudah ada
+  (`test_promo_and_uom_conversion`, `test_pull_includes_stock_promo_and_orders`,
+  `test_supervision_summary_metrics`) tetap lulus; tidak ada perubahan logika.
+- **Retur salesman** belum diimplementasikan dan akan dikerjakan hanya jika diminta
+  (`Sales Invoice is_return`, draft).
+- Test Flutter: `test/stage5_outlet_test.dart` (parsing riwayat + `inactive_item_codes`, endpoint
+  `outlet.history`, pull menghapus item nonaktif dari katalog/offer + menandai order review,
+  `cacheCatalogItems` menolak item nonaktif, widget detail outlet 320 dp skala 1.5 untuk riwayat
+  order/faktur dan keadaan kosong); test Cek Stok/cache diperbarui untuk perilaku hanya aktif.
+
+Validasi Tahap 5: `flutter analyze` bersih; **111 test Flutter lulus**; **69 test backend
+`sfa_mobile` lulus**.

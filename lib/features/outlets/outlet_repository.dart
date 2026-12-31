@@ -4,6 +4,7 @@ import '../../core/config/app_config.dart';
 import '../../core/db/app_database.dart';
 import '../../core/db/owner_scope.dart';
 import '../../core/models/outlet.dart';
+import '../../core/models/outlet_history.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/sfa_api.dart';
 import '../../core/providers.dart';
@@ -73,6 +74,9 @@ class OutletRepository {
       rethrow;
     }
   }
+
+  Future<OutletHistory> history(String customer, {int limit = 25}) =>
+      _api.outletHistory(customer, limit: limit);
 
   Future<List<Outlet>> nearby({
     required double latitude,

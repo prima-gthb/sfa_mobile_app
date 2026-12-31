@@ -197,7 +197,7 @@ void main() {
     expect(detail.stock?.availableQty, 8);
   });
 
-  test('filter hanya produk aktif konsisten online dan offline', () async {
+  test('item nonaktif tidak pernah masuk cache dan offline hanya aktif', () async {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
@@ -232,8 +232,7 @@ void main() {
       customer: 'CUST-1',
       activeOnly: false,
     );
-    expect(offlineAll.items.map((e) => e.itemCode), ['A1', 'B2']);
-    expect(offlineAll.items.last.disabled, isTrue);
+    expect(offlineAll.items.map((e) => e.itemCode), ['A1']);
 
     final byName = await repo.search(
       query: 'KOPI',
@@ -246,7 +245,7 @@ void main() {
       customer: 'CUST-1',
       activeOnly: false,
     );
-    expect(byCode.items.single.itemCode, 'B2');
+    expect(byCode.items, isEmpty);
 
     final byBarcodeActive = await repo.search(
       barcode: '899B2',
@@ -259,21 +258,19 @@ void main() {
       customer: 'CUST-1',
       activeOnly: false,
     );
-    expect(byBarcodeAll.items.single.itemCode, 'B2');
+    expect(byBarcodeAll.items, isEmpty);
 
     api.itemDetailError = const ApiException(
       message: 'offline',
       kind: ApiErrorKind.network,
     );
-    final inactiveDetail = await repo.itemDetail(
-      'B2',
-      customer: 'CUST-1',
-      activeOnly: false,
+    await expectLater(
+      repo.itemDetail('B2', customer: 'CUST-1', activeOnly: false),
+      throwsA(isA<ApiException>()),
     );
-    expect(inactiveDetail.disabled, isTrue);
   });
 
-  test('filter katalog offline mendukung toggle dan pencarian parsial', () async {
+  test('item nonaktif dihapus dari cache katalog dan pencarian offline', () async {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final api = _FakeSfaApi();
@@ -301,16 +298,22 @@ void main() {
       kind: ApiErrorKind.network,
     );
 
+    final cached = await db.getCachedCatalogItems(owner: testOwner);
+    expect(cached.map((e) => e.itemCode), ['A1']);
+
     final active = await repo.search(customer: 'CUST-9');
     expect(active.fromCache, isTrue);
     expect(active.items.map((e) => e.itemCode), ['A1']);
 
     final all = await repo.search(customer: 'CUST-9', activeOnly: false);
-    expect(all.items.map((e) => e.itemCode), ['A1', 'B2']);
-    expect(all.items.last.disabled, isTrue);
+    expect(all.items.map((e) => e.itemCode), ['A1']);
 
-    final byName = await repo.search(query: 'nonaktif', customer: 'CUST-9', activeOnly: false);
-    expect(byName.items.single.itemCode, 'B2');
+    final byName = await repo.search(
+      query: 'nonaktif',
+      customer: 'CUST-9',
+      activeOnly: false,
+    );
+    expect(byName.items, isEmpty);
 
     final byCode = await repo.search(query: 'a', customer: 'CUST-9');
     expect(byCode.items.single.itemCode, 'A1');
@@ -320,9 +323,12 @@ void main() {
       customer: 'CUST-9',
       activeOnly: false,
     );
-    expect(byBarcode.items.single.itemCode, 'B2');
+    expect(byBarcode.items, isEmpty);
 
-    final disabledHidden = await repo.search(query: 'nonaktif', customer: 'CUST-9');
+    final disabledHidden = await repo.search(
+      query: 'nonaktif',
+      customer: 'CUST-9',
+    );
     expect(disabledHidden.items, isEmpty);
   });
 }

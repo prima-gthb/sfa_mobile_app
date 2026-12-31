@@ -15,6 +15,7 @@ class SyncPullData {
     this.salesOrders = const [],
     this.salesPerson,
     this.employeeName,
+    this.inactiveItemCodes = const [],
   });
 
   final DateTime? serverTime;
@@ -27,6 +28,7 @@ class SyncPullData {
   final List<SalesOrder> salesOrders;
   final String? salesPerson;
   final String? employeeName;
+  final List<String> inactiveItemCodes;
 
   DateTime? get syncedAt => stockSyncedAt ?? serverTime;
 
@@ -58,6 +60,10 @@ class SyncPullData {
           .toList(),
       salesPerson: asString(json['sales_person']),
       employeeName: employeeName,
+      inactiveItemCodes: asList(json['inactive_item_codes'])
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList(),
     );
   }
 }

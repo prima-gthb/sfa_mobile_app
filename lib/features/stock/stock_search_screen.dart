@@ -36,7 +36,6 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
   bool _loading = false;
   String? _error;
   String _query = '';
-  bool _activeOnly = true;
   StockSearchResult? _result;
 
   @override
@@ -75,13 +74,6 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
     await _runSearch(trimmed);
   }
 
-  void _onActiveOnlyChanged(bool value) {
-    if (value == _activeOnly) return;
-    _debounce?.cancel();
-    setState(() => _activeOnly = value);
-    _runSearch(_searchController.text.trim());
-  }
-
   Future<void> _runSearch(String term) async {
     if (!mounted) return;
     setState(() {
@@ -94,7 +86,6 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
             query: term,
             customer: widget.customer,
             warehouse: widget.warehouse,
-            activeOnly: _activeOnly,
           );
       if (!mounted) return;
       setState(() => _result = result);
@@ -168,17 +159,6 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
                   ],
                 ),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: SwitchListTile(
-              key: const Key('stockActiveOnlySwitch'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Hanya produk aktif'),
-              value: _activeOnly,
-              onChanged: _onActiveOnlyChanged,
             ),
           ),
           if (widget.customer == null && widget.warehouse == null)

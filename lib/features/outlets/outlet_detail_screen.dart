@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/outlet.dart';
+import '../../core/models/outlet_history.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../orders/order_providers.dart';
@@ -53,6 +54,7 @@ class OutletDetailScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(outletDetailProvider(customer));
+        ref.invalidate(outletHistoryProvider(customer));
         await Future<void>.delayed(const Duration(milliseconds: 300));
       },
       child: ListView(
@@ -226,6 +228,7 @@ class OutletDetailScreen extends ConsumerWidget {
               ],
             ),
           ),
+          _OutletHistorySection(customer: outlet.name),
         ],
       ),
     );
@@ -237,6 +240,231 @@ class OutletDetailScreen extends ConsumerWidget {
       dense: true,
       title: Text(label, style: const TextStyle(fontSize: 12)),
       subtitle: Text(value, style: const TextStyle(fontSize: 14)),
+    );
+  }
+}
+
+class _OutletHistorySection extends ConsumerWidget {
+  const _OutletHistorySection({required this.customer});
+
+  final String customer;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final historyAsync = ref.watch(outletHistoryProvider(customer));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(
+            'Riwayat Outlet',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        historyAsync.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: LinearProgressIndicator(),
+          ),
+          error: (error, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Gagal memuat riwayat: $error',
+                    style: TextStyle(
+                      color: theme.colorScheme.error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => ref.invalidate(outletHistoryProvider(customer)),
+                  child: const Text('Coba lagi'),
+                ),
+              ],
+            ),
+          ),
+          data: (history) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionHeader(context, 'Riwayat Order', history.orders.length),
+              if (history.orders.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text('Belum ada order untuk outlet ini.'),
+                )
+              else
+                for (final order in history.orders)
+                  _OutletOrderHistoryCard(order: order),
+              _sectionHeader(
+                context,
+                'Riwayat Faktur',
+                history.invoices.length,
+              ),
+              if (history.invoices.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text('Belum ada faktur untuk outlet ini.'),
+                )
+              else
+                for (final invoice in history.invoices)
+                  _OutletInvoiceHistoryCard(invoice: invoice),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sectionHeader(BuildContext context, String title, int count) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Text(
+        '$title ($count)',
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+      ),
+    );
+  }
+}
+
+class _OutletOrderHistoryCard extends StatelessWidget {
+  const _OutletOrderHistoryCard({required this.order});
+
+  final OutletOrderHistory order;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = order.isClosed
+        ? Colors.blueGrey
+        : order.isDraft
+            ? Colors.orange
+            : Colors.green;
+    final label = order.isClosed
+        ? 'Closed'
+        : order.isDraft
+            ? 'Draft'
+            : 'Tersubmit';
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: InkWell(
+        onTap: () => context.push(
+          '/order/${Uri.encodeQueryComponent(order.name)}',
+        ),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                order.name,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                [
+                  formatDate(order.transactionDate),
+                  formatMoney(order.displayTotal, currency: order.currency),
+                ].join(' • '),
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  StatusChip(label: label, color: color),
+                  if (order.workflowState != null &&
+                      order.workflowState!.isNotEmpty)
+                    StatusChip(label: order.workflowState!, color: Colors.indigo),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OutletInvoiceHistoryCard extends StatelessWidget {
+  const _OutletInvoiceHistoryCard({required this.invoice});
+
+  final OutletInvoiceHistory invoice;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final String label;
+    final Color color;
+    if (invoice.isReturn) {
+      label = 'Retur';
+      color = Colors.deepOrange;
+    } else if (invoice.isDraft) {
+      label = 'Draft';
+      color = Colors.orange;
+    } else if (invoice.isPaid) {
+      label = 'Lunas';
+      color = Colors.green;
+    } else if (invoice.isOverdue) {
+      label = 'Jatuh tempo';
+      color = Colors.red;
+    } else {
+      label = 'Belum lunas';
+      color = Colors.blueGrey;
+    }
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              invoice.name,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              [
+                formatDate(invoice.postingDate),
+                if (invoice.dueDate != null)
+                  'Jatuh tempo ${formatDate(invoice.dueDate)}',
+                formatMoney(invoice.displayTotal, currency: invoice.currency),
+              ].join(' • '),
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                StatusChip(label: label, color: color),
+                if (invoice.isUnpaid)
+                  StatusChip(
+                    label:
+                        'Sisa ${formatMoney(invoice.outstandingAmount, currency: invoice.currency)}',
+                    color: invoice.isOverdue ? Colors.red : Colors.amber.shade800,
+                  ),
+                if (invoice.isReturn && invoice.returnAgainst != null)
+                  StatusChip(
+                    label: 'Dari ${invoice.returnAgainst}',
+                    color: Colors.blueGrey,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -62,12 +62,20 @@ class SyncRepository {
         await _db.getKv(catalogFullRefreshPendingKey, owner: owner) == '1';
     final data = await _api.syncPull();
     final syncedAt = data.syncedAt ?? DateTime.now();
+    final disabledCodes = <String>{
+      for (final item in data.items)
+        if (item.disabled && item.itemCode.isNotEmpty) item.itemCode,
+      ...data.inactiveItemCodes,
+    };
     await _db.cacheCatalogItems(
       data.items,
       owner: owner,
       syncedAt: syncedAt,
       replace: fullCatalogRefresh,
     );
+    if (disabledCodes.isNotEmpty) {
+      await _db.removeInactiveItems(disabledCodes, owner: owner);
+    }
     await _db.cacheWarehouses(
       data.warehouses,
       owner: owner,
@@ -87,7 +95,7 @@ class SyncRepository {
     if (fullCatalogRefresh) {
       await _db.setKv(catalogFullRefreshPendingKey, '0', owner: owner);
     }
-    await _markOfflineOrdersWithDisabledItems(owner);
+    await _markOfflineOrdersWithDisabledItems(owner, disabledCodes);
     await _db.setKv(
       'sync_masters_at',
       syncedAt.toIso8601String(),
@@ -96,12 +104,10 @@ class SyncRepository {
     return data;
   }
 
-  Future<void> _markOfflineOrdersWithDisabledItems(OwnerScope owner) async {
-    final catalog = await _db.getCachedCatalogItems(owner: owner);
-    final disabled = {
-      for (final item in catalog)
-        if (item.disabled) item.itemCode,
-    };
+  Future<void> _markOfflineOrdersWithDisabledItems(
+    OwnerScope owner,
+    Set<String> disabled,
+  ) async {
     if (disabled.isEmpty) return;
     final entries = await _db.getOutboxEntries(
       owner: owner,
