@@ -1,4 +1,5 @@
 import '../models/canvass.dart';
+import '../models/sales_order.dart';
 import '../utils/format.dart';
 
 class ReceiptItem {
@@ -36,6 +37,9 @@ class ReceiptData {
     this.companyName,
     this.currency,
     this.footer = 'Terima kasih',
+    this.notices = const [],
+    this.showPayment = true,
+    this.totalNote,
   });
 
   final String title;
@@ -53,6 +57,9 @@ class ReceiptData {
   final String? companyName;
   final String? currency;
   final String footer;
+  final List<String> notices;
+  final bool showPayment;
+  final String? totalNote;
 
   String get moneyPrefix => (currency ?? '').trim();
 
@@ -94,11 +101,55 @@ class ReceiptData {
     );
   }
 
+  factory ReceiptData.fromSalesOrder(
+    SalesOrder order, {
+    String? companyName,
+    bool isEstimate = false,
+  }) {
+    final items = order.items
+        .map(
+          (item) => ReceiptItem(
+            name: item.itemName ?? item.itemCode,
+            qty: item.qty,
+            uom: item.uom,
+            rate: item.rate,
+            amount: item.amount,
+            isFreeItem: item.isFreeItem,
+          ),
+        )
+        .toList();
+    final total = order.displayTotal > 0 ? order.displayTotal : order.grandTotal;
+    return ReceiptData(
+      title: 'BUKTI PESANAN',
+      invoiceName: order.name,
+      dateText: formatDate(order.transactionDate ?? order.creation),
+      customerName: order.customerName ?? order.customer,
+      customerId: order.customer,
+      salesPerson: order.customSfaSalesPerson,
+      items: items,
+      total: total,
+      paid: 0,
+      outstanding: 0,
+      companyName: companyName,
+      currency: order.currency,
+      notices: [
+        'BUKAN FAKTUR',
+        if (isEstimate) 'ESTIMASI',
+      ],
+      showPayment: false,
+      totalNote: isEstimate && total <= 0 ? 'Total dihitung saat sinkron' : null,
+      footer: isEstimate ? 'ESTIMASI - belum tersinkron' : 'Terima kasih',
+    );
+  }
+
   List<String> previewLines({int width = 32}) {
     final lines = <String>[];
     lines.add(_center(title, width));
     if (companyName != null && companyName!.trim().isNotEmpty) {
       lines.addAll(_wrap(companyName!, width).map((e) => _center(e, width)));
+    }
+    for (final notice in notices) {
+      lines.addAll(_wrap(notice, width).map((e) => _center(e, width)));
     }
     lines.add('-' * width);
     lines.addAll(_wrap('No: $invoiceName', width));
@@ -125,9 +176,15 @@ class ReceiptData {
       lines.add(_leftRight(left, amountText, width));
     }
     lines.add('-' * width);
-    lines.add(_leftRight('Total', money(total), width));
-    lines.add(_leftRight('Dibayar', money(paid), width));
-    lines.add(_leftRight('Sisa', money(outstanding), width));
+    if (totalNote != null) {
+      lines.addAll(_wrap(totalNote!, width).map((e) => _center(e, width)));
+    } else {
+      lines.add(_leftRight('Total', money(total), width));
+    }
+    if (showPayment) {
+      lines.add(_leftRight('Dibayar', money(paid), width));
+      lines.add(_leftRight('Sisa', money(outstanding), width));
+    }
     lines.add('-' * width);
     lines.add(_center(footer, width));
     return lines;

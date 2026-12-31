@@ -41,6 +41,45 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
   bool _capturing = false;
   bool _submitting = false;
   String? _error;
+  String? _syncedSalesOrder;
+
+  void _syncSalesOrderFromVisit(Visit visit) {
+    final so = visit.salesOrder ?? '';
+    if (_syncedSalesOrder == so) return;
+    _syncedSalesOrder = so;
+    if (_salesOrder.text == so) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _salesOrder.text = so;
+        if (so.isNotEmpty) _hasOrder = true;
+      });
+    });
+  }
+
+  Future<void> _openOrder(Visit visit) async {
+    await context.push(
+      '/order-new?customer=${Uri.encodeQueryComponent(visit.customer!)}'
+      '&name=${Uri.encodeQueryComponent(visit.customerName ?? visit.customer!)}'
+      '&visit=${Uri.encodeQueryComponent(visit.isLocal ? visit.uuid! : visit.name)}',
+    );
+    if (!mounted) return;
+    try {
+      final updated = await ref.read(visitRepositoryProvider).detail(visit.name);
+      if (!mounted) return;
+      final so = updated.salesOrder ?? '';
+      if (so.isNotEmpty) {
+        setState(() {
+          _salesOrder.text = so;
+          _hasOrder = true;
+        });
+        _syncedSalesOrder = so;
+      }
+      ref.invalidate(visitDetailProvider(widget.name));
+    } catch (_) {
+      ref.invalidate(visitDetailProvider(widget.name));
+    }
+  }
 
   @override
   void dispose() {
@@ -286,6 +325,7 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
   Widget _buildContent(Visit visit) {
     final config = ref.watch(sfaConfigProvider);
     final isCompleted = visit.isCompleted;
+    _syncSalesOrderFromVisit(visit);
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(visitDetailProvider(widget.name));
@@ -401,11 +441,7 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: OutlinedButton.icon(
-                  onPressed: () => context.push(
-                    '/order-new?customer=${Uri.encodeQueryComponent(visit.customer!)}'
-                    '&name=${Uri.encodeQueryComponent(visit.customerName ?? visit.customer!)}'
-                    '&visit=${Uri.encodeQueryComponent(visit.isLocal ? visit.uuid! : visit.name)}',
-                  ),
+                  onPressed: () => _openOrder(visit),
                   icon: const Icon(Icons.receipt_long_outlined),
                   label: const Text('Buat Order'),
                 ),
@@ -520,9 +556,12 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                     if (_hasOrder) ...[
                       TextField(
                         controller: _salesOrder,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Nomor Sales Order (opsional)',
-                          prefixIcon: Icon(Icons.receipt_long_outlined),
+                          helperText: visit.isLocal
+                              ? 'Terisi otomatis saat sinkron.'
+                              : 'Terisi otomatis dari order kunjungan.',
+                          prefixIcon: const Icon(Icons.receipt_long_outlined),
                         ),
                       ),
                       const SizedBox(height: 8),

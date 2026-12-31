@@ -1,8 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/models/sales_order.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import 'order_pdf_service.dart';
 import 'order_providers.dart';
 import 'order_repository.dart';
 
@@ -31,20 +35,113 @@ class OrderDetailScreen extends ConsumerWidget {
           message: error.toString(),
           onRetry: () => ref.invalidate(orderDetailProvider(name)),
         ),
-        data: (outcome) => _OrderDetailContent(outcome: outcome),
+        data: (outcome) => _OrderDetailContent(name: name, outcome: outcome),
       ),
     );
   }
 }
 
-class _OrderDetailContent extends StatelessWidget {
-  const _OrderDetailContent({required this.outcome});
+class _OrderDetailContent extends ConsumerStatefulWidget {
+  const _OrderDetailContent({required this.name, required this.outcome});
 
+  final String name;
   final OrderDetailOutcome outcome;
+
+  @override
+  ConsumerState<_OrderDetailContent> createState() => _OrderDetailContentState();
+}
+
+class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
+  String? _busyAction;
+  bool _sharingPdf = false;
+
+  Future<void> _runWorkflow(OrderWorkflowAction action) async {
+    final label = action.action;
+    final confirm = await showConfirmationDialog(
+      context,
+      title: switch (label) {
+        'Ajukan' => 'Ajukan Order?',
+        'Setujui' => 'Setujui Order?',
+        'Tolak' => 'Tolak Order?',
+        'Perbaiki' => 'Kembalikan ke Draft?',
+        _ => '$label Order?',
+      },
+      message: switch (label) {
+        'Ajukan' => 'Order akan dikirim ke Sales Manager untuk disetujui.',
+        'Setujui' => 'Order akan disetujui dan disubmit.',
+        'Tolak' => 'Order ditolak dan dapat diperbaiki oleh salesman.',
+        'Perbaiki' => 'Order dapat diubah kembali sebagai draft.',
+        _ => 'Terapkan aksi $label pada order ini?',
+      },
+      confirmLabel: label,
+      confirmKey: const Key('orderWorkflowConfirmButton'),
+    );
+    if (!confirm || !mounted) return;
+    setState(() => _busyAction = label);
+    try {
+      await ref
+          .read(orderRepositoryProvider)
+          .workflowAction(name: widget.name, action: label);
+      if (!mounted) return;
+      ref.invalidate(orderDetailProvider(widget.name));
+      ref.invalidate(ordersProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(switch (label) {
+            'Ajukan' => 'Order diajukan ke Sales Manager.',
+            'Setujui' => 'Order disetujui dan tersubmit.',
+            'Tolak' => 'Order ditolak.',
+            'Perbaiki' => 'Order dikembalikan ke Draft.',
+            _ => 'Aksi $label berhasil.',
+          }),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString()), backgroundColor: Colors.red.shade700),
+      );
+    } finally {
+      if (mounted) setState(() => _busyAction = null);
+    }
+  }
+
+  Future<void> _sharePdf() async {
+    if (_sharingPdf) return;
+    setState(() => _sharingPdf = true);
+    try {
+      await ref.read(orderPdfServiceProvider).shareOrderPdf(widget.name);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PDF Sales Order siap dibagikan.')),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menyiapkan PDF: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _sharingPdf = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final outcome = widget.outcome;
     final result = outcome.result;
     final order = result.order;
     final statusColor = order.isClosed
@@ -52,8 +149,10 @@ class _OrderDetailContent extends StatelessWidget {
         : order.isDraft
             ? Colors.orange
             : Colors.green;
+    final busy = _busyAction != null || _sharingPdf;
     return RefreshIndicator(
       onRefresh: () async {
+        ref.invalidate(orderDetailProvider(widget.name));
         await Future<void>.delayed(const Duration(milliseconds: 300));
       },
       child: ListView(
@@ -63,6 +162,16 @@ class _OrderDetailContent extends StatelessWidget {
             InfoBanner(
               text: 'Data cache — sinkron terakhir ${formatDateTime(outcome.syncedAt)}',
               icon: Icons.cloud_off_outlined,
+            ),
+          if (order.workflowState == 'Menunggu Persetujuan')
+            const InfoBanner(
+              text: 'Order sedang menunggu persetujuan Sales Manager.',
+              icon: Icons.hourglass_top,
+            ),
+          if (order.workflowState == 'Ditolak')
+            const InfoBanner(
+              text: 'Order ditolak. Perbaiki draft lalu ajukan kembali.',
+              icon: Icons.report_problem_outlined,
             ),
           Card(
             child: Padding(
@@ -102,7 +211,8 @@ class _OrderDetailContent extends StatelessWidget {
                         StatusChip(label: order.workflowState!, color: Colors.indigo),
                       if (order.customSfaUuid != null)
                         StatusChip(
-                          label: 'UUID ${order.customSfaUuid!.substring(0, order.customSfaUuid!.length.clamp(0, 8))}',
+                          label:
+                              'UUID ${order.customSfaUuid!.substring(0, order.customSfaUuid!.length.clamp(0, 8))}',
                           color: Colors.blueGrey,
                         ),
                     ],
@@ -119,6 +229,116 @@ class _OrderDetailContent extends StatelessWidget {
               ),
             ),
           ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tindakan',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (result.canEdit)
+                        OutlinedButton.icon(
+                          key: const Key('orderEditButton'),
+                          onPressed: busy
+                              ? null
+                              : () => context.push(
+                                    '/order-edit/${Uri.encodeQueryComponent(order.name)}',
+                                  ),
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text('Ubah Draft'),
+                        ),
+                      FilledButton.tonalIcon(
+                        key: const Key('orderReceiptButton'),
+                        onPressed: busy
+                            ? null
+                            : () => context.push(
+                                  '/order-receipt/${Uri.encodeQueryComponent(order.name)}',
+                                ),
+                        icon: const Icon(Icons.print_outlined),
+                        label: const Text('Cetak 58 mm'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('orderSharePdfButton'),
+                        onPressed: busy ? null : _sharePdf,
+                        icon: _sharingPdf
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.picture_as_pdf_outlined),
+                        label: const Text('Bagikan PDF'),
+                      ),
+                      for (final action in result.actions)
+                        FilledButton.icon(
+                          key: Key('orderWorkflowButton-${action.action}'),
+                          onPressed: busy ? null : () => _runWorkflow(action),
+                          style: action.action == 'Tolak'
+                              ? FilledButton.styleFrom(
+                                  backgroundColor: Colors.red.shade700,
+                                )
+                              : null,
+                          icon: _busyAction == action.action
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.task_alt),
+                          label: Text(action.action),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (result.comments.isNotEmpty)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Catatan (${result.comments.length})',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final comment in result.comments)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(comment.content),
+                            Text(
+                              [
+                                if (comment.commentBy != null)
+                                  comment.commentBy!,
+                                formatDateTime(comment.creation),
+                              ].where((e) => e.isNotEmpty).join(' • '),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           if (result.warnings.isNotEmpty)
             Card(
               color: Colors.orange.shade50,

@@ -291,6 +291,70 @@ class SalesOrder {
       };
 }
 
+class OrderComment {
+  const OrderComment({
+    required this.name,
+    required this.content,
+    this.commentBy,
+    this.commentEmail,
+    this.creation,
+  });
+
+  final String name;
+  final String content;
+  final String? commentBy;
+  final String? commentEmail;
+  final DateTime? creation;
+
+  factory OrderComment.fromJson(Map<String, dynamic> json) => OrderComment(
+        name: asString(json['name']) ?? '',
+        content: asString(json['content']) ?? '',
+        commentBy: asString(json['comment_by']) ?? asString(json['owner']),
+        commentEmail: asString(json['comment_email']),
+        creation: asDateTime(json['creation']),
+      );
+}
+
+class OrderWorkflowAction {
+  const OrderWorkflowAction({
+    required this.action,
+    this.nextState,
+    this.allowed,
+  });
+
+  final String action;
+  final String? nextState;
+  final String? allowed;
+
+  factory OrderWorkflowAction.fromJson(Map<String, dynamic> json) =>
+      OrderWorkflowAction(
+        action: asString(json['action']) ?? '',
+        nextState: asString(json['next_state']),
+        allowed: asString(json['allowed']),
+      );
+}
+
+class OrderPdfInfo {
+  const OrderPdfInfo({
+    required this.name,
+    required this.fileName,
+    required this.fileUrl,
+    this.printFormat,
+  });
+
+  final String name;
+  final String fileName;
+  final String fileUrl;
+  final String? printFormat;
+
+  factory OrderPdfInfo.fromJson(Map<String, dynamic> json) => OrderPdfInfo(
+        name: asString(json['name']) ?? '',
+        fileName: asString(json['file_name']) ?? '',
+        fileUrl: asString(json['file_url']) ?? '',
+        printFormat: asString(json['print_format']),
+      );
+}
+
 class OrderResult {
   const OrderResult({
     required this.order,
@@ -298,6 +362,9 @@ class OrderResult {
     this.credit,
     this.conflict = false,
     this.reason,
+    this.comments = const [],
+    this.actions = const [],
+    this.editable,
   });
 
   final SalesOrder order;
@@ -305,6 +372,16 @@ class OrderResult {
   final CreditStatus? credit;
   final bool conflict;
   final String? reason;
+  final List<OrderComment> comments;
+  final List<OrderWorkflowAction> actions;
+  final bool? editable;
+
+  bool get canEdit {
+    if (editable != null) return editable!;
+    if (!order.isDraft) return false;
+    final state = order.workflowState;
+    return state == null || state.isEmpty || state == 'Draf' || state == 'Ditolak';
+  }
 
   factory OrderResult.fromJson(Map<String, dynamic> json) {
     final orderRaw = asMap(json['order']);
@@ -317,6 +394,14 @@ class OrderResult {
       credit: creditRaw is Map ? CreditStatus.fromJson(asMap(creditRaw)) : null,
       conflict: asBool(json['conflict']),
       reason: asString(json['reason']),
+      comments: asList(json['comments'])
+          .map((e) => OrderComment.fromJson(asMap(e)))
+          .toList(),
+      actions: asList(json['actions'])
+          .map((e) => OrderWorkflowAction.fromJson(asMap(e)))
+          .where((e) => e.action.isNotEmpty)
+          .toList(),
+      editable: json.containsKey('editable') ? asBool(json['editable']) : null,
     );
   }
 }

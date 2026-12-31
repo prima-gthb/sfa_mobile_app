@@ -46,11 +46,15 @@ class OrderCreateScreen extends ConsumerStatefulWidget {
     required this.customer,
     this.customerName,
     this.visitName,
+    this.editName,
+    this.initialOrder,
   });
 
   final String customer;
   final String? customerName;
   final String? visitName;
+  final String? editName;
+  final SalesOrder? initialOrder;
 
   @override
   ConsumerState<OrderCreateScreen> createState() => _OrderCreateScreenState();
@@ -58,13 +62,57 @@ class OrderCreateScreen extends ConsumerStatefulWidget {
 
 class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
   final _uuid = const Uuid().v4();
+  final _noteController = TextEditingController();
   final List<_CartLine> _lines = [];
   final Map<String, Timer?> _qtyTimers = {};
   int _lineSeq = 0;
   bool _submitting = false;
+  DateTime? _deliveryDate;
+
+  bool get _isEdit => widget.editName != null && widget.editName!.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialOrder;
+    _deliveryDate = initial?.deliveryDate ?? DateTime.now().add(const Duration(days: 1));
+    if (initial != null) {
+      _loadInitialOrder(initial);
+    }
+  }
+
+  void _loadInitialOrder(SalesOrder order) {
+    for (final item in order.items) {
+      if (item.isFreeItem) continue;
+      final uom = item.uom ?? item.stockUom ?? '';
+      final conversion = item.conversionFactor > 0 ? item.conversionFactor : 1.0;
+      final stock = StockItem(
+        itemCode: item.itemCode,
+        itemName: item.itemName ?? item.itemCode,
+        stockUom: item.stockUom ?? uom,
+        salesUom: uom,
+        uoms: uom.isEmpty
+            ? const []
+            : [ItemUomInfo(uom: uom, conversionFactor: conversion)],
+        warehouse: item.warehouse,
+        price: PriceInfo(
+          rate: item.rate,
+          priceListRate: item.priceListRate,
+          discountPercentage: item.discountPercentage,
+          discountAmount: item.discountAmount,
+          uom: uom,
+          conversionFactor: conversion,
+          currency: order.currency,
+        ),
+      );
+      _lineSeq += 1;
+      _lines.add(_CartLine(id: 'line-$_lineSeq', item: stock, qty: item.qty, uom: uom));
+    }
+  }
 
   @override
   void dispose() {
+    _noteController.dispose();
     for (final timer in _qtyTimers.values) {
       timer?.cancel();
     }
@@ -72,6 +120,59 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
       line.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _pickDeliveryDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _deliveryDate ?? now.add(const Duration(days: 1)),
+      firstDate: DateTime(now.year - 1),
+      lastDate: now.add(const Duration(days: 730)),
+    );
+    if (picked != null && mounted) setState(() => _deliveryDate = picked);
+  }
+
+  String? _dateParam(DateTime? date) => date == null
+      ? null
+      : '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+
+  String _serverTimestamp(DateTime value) {
+    final micros = value.microsecond.toString().padLeft(6, '0');
+    return '${_dateParam(value)} '
+        '${value.hour.toString().padLeft(2, '0')}:'
+        '${value.minute.toString().padLeft(2, '0')}:'
+        '${value.second.toString().padLeft(2, '0')}.$micros';
+  }
+
+  SalesOrder _buildLocalOrder() {
+    return SalesOrder(
+      name: _isEdit ? widget.editName! : _uuid,
+      customer: widget.customer,
+      customerName: widget.customerName,
+      transactionDate: DateTime.now(),
+      deliveryDate: _deliveryDate,
+      status: 'Estimasi',
+      workflowState: 'Offline',
+      docstatus: 0,
+      currency: _currency,
+      customSfaUuid: _uuid,
+      customSfaStoreVisit: widget.visitName,
+      grandTotal: _estimatedTotal,
+      items: [
+        for (final line in _lines)
+          SalesOrderItem(
+            itemCode: line.item.itemCode,
+            itemName: line.item.itemName,
+            qty: line.qty,
+            uom: line.uom,
+            rate: line.rate,
+            amount: line.subtotal,
+          ),
+      ],
+    );
   }
 
   Future<void> _addItem() async {
@@ -184,26 +285,46 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
       try {
         deviceId = await ref.read(deviceIdProvider.future);
       } catch (_) {}
-      final payload = <String, dynamic>{
-        'uuid': _uuid,
-        'customer': widget.customer,
-        'client_created_at': DateTime.now().toUtc().toIso8601String(),
-        'items': [
-          for (final line in _lines)
-            {
-              'item_code': line.item.itemCode,
-              'qty': line.qty,
-              'uom': line.uom,
-            },
-        ],
-        if (widget.visitName != null && widget.visitName!.isNotEmpty)
-          'store_visit': widget.visitName,
-      };
-      final outcome = await ref.read(orderRepositoryProvider).saveDraft(
-            payload,
-            maxRetries: config.maxSyncRetries,
-            deviceId: deviceId,
-          );
+      final itemsPayload = [
+        for (final line in _lines)
+          {
+            'item_code': line.item.itemCode,
+            'qty': line.qty,
+            'uom': line.uom,
+          },
+      ];
+      final note = _noteController.text.trim();
+      final payload = _isEdit
+          ? <String, dynamic>{
+              'name': widget.editName,
+              if (widget.initialOrder?.modified != null)
+                'modified': _serverTimestamp(widget.initialOrder!.modified!),
+              'delivery_date': ?_dateParam(_deliveryDate),
+              'items': itemsPayload,
+              if (note.isNotEmpty) 'comment': note,
+            }
+          : <String, dynamic>{
+              'uuid': _uuid,
+              'customer': widget.customer,
+              'client_created_at': DateTime.now().toUtc().toIso8601String(),
+              'delivery_date': ?_dateParam(_deliveryDate),
+              'items': itemsPayload,
+              if (widget.visitName != null && widget.visitName!.isNotEmpty)
+                'store_visit': widget.visitName,
+              if (note.isNotEmpty) 'comment': note,
+            };
+      final repo = ref.read(orderRepositoryProvider);
+      final outcome = _isEdit
+          ? await repo.updateDraft(
+              payload,
+              maxRetries: config.maxSyncRetries,
+              deviceId: deviceId,
+            )
+          : await repo.saveDraft(
+              payload,
+              maxRetries: config.maxSyncRetries,
+              deviceId: deviceId,
+            );
       await ref.read(syncControllerProvider.notifier).notifyLocalChange();
       if (!mounted) return;
       await _handleOutcome(outcome);
@@ -316,7 +437,8 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
       );
       return;
     }
-    await showDialog<void>(
+    final localOrder = _buildLocalOrder();
+    final printReceipt = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Draft Tersimpan Offline'),
@@ -325,14 +447,26 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
               'Draft tersimpan di perangkat dan akan disinkronkan otomatis saat online.',
         ),
         actions: [
+          TextButton(
+            key: const Key('offlineOrderPrintButton'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Cetak 58 mm'),
+          ),
           FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('OK'),
           ),
         ],
       ),
     );
     if (!mounted) return;
+    if (printReceipt == true) {
+      context.push(
+        '/order-receipt/${Uri.encodeComponent(_uuid)}?offline=1',
+        extra: localOrder,
+      );
+      return;
+    }
     context.pop();
   }
 
@@ -361,7 +495,7 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Draft Sales Order'),
+            Text(_isEdit ? 'Ubah Draft Sales Order' : 'Draft Sales Order'),
             if (widget.customerName != null)
               Text(widget.customerName!, style: theme.textTheme.bodySmall),
           ],
@@ -383,6 +517,47 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
                 style: theme.textTheme.bodySmall,
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tanggal Kirim',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    OutlinedButton.icon(
+                      key: const Key('orderDeliveryDateButton'),
+                      onPressed: _pickDeliveryDate,
+                      icon: const Icon(Icons.event_outlined),
+                      label: Text(
+                        _deliveryDate == null
+                            ? 'Pilih tanggal kirim'
+                            : formatDate(_deliveryDate),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const Key('orderNoteField'),
+                      controller: _noteController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Catatan (opsional)',
+                        helperText: 'Disimpan sebagai komentar pada Sales Order',
+                        prefixIcon: Icon(Icons.notes_outlined),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Row(
@@ -549,7 +724,11 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.save_outlined),
-                label: Text(_submitting ? 'Menyimpan draft...' : 'Simpan Draft'),
+                label: Text(
+                  _submitting
+                      ? (_isEdit ? 'Menyimpan perubahan...' : 'Menyimpan draft...')
+                      : (_isEdit ? 'Simpan Perubahan' : 'Simpan Draft'),
+                ),
               ),
             ),
           ],

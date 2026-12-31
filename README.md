@@ -357,3 +357,53 @@ scan kamera serta scanner keyboard (Enter).
 Validasi Tahap 3: `flutter analyze` bersih; **99 test Flutter lulus** (termasuk widget test 320 dp
 skala 1.5); **65 test server `sfa_mobile` lulus** pada seluruh modul test backend; custom field baru
 `Employee Checkin.custom_sfa_uuid` diterapkan lewat `bench migrate` (lihat README server).
+
+## Tahap 4 (selesai) — Sales Order: edit draft, workflow, PDF, cetak 58 mm
+
+Dependency baru: `share_plus ^13.3.1` (satu-satunya dependency baru; untuk membagikan PDF
+lewat share sheet sistem). Tidak ada dependency UI baru.
+
+- **Edit draft** (`order_edit_screen.dart`, `order_create_screen.dart`): tombol **Ubah Draft**
+  di detail order hanya muncul bila server menandai `editable` (docstatus 0 dan status workflow
+  `Draf`/`Ditolak`, belum diajukan). Form edit memuat item draft, tanggal kirim, dan catatan;
+  menyimpan lewat `order.update_draft` (mendukung antrean offline yang sudah ada). Server menolak
+  perubahan saat order `Menunggu Persetujuan`/`Disetujui`/tersubmit.
+- **Tanggal kirim & catatan**: tanggal kirim memakai field standar Sales Order `delivery_date`
+  (date picker, dikirim sebagai `YYYY-MM-DD`); catatan disimpan sebagai **Comment** standar
+  Frappe lewat `comment` pada `order.create_draft`/`order.update_draft` (bukan custom field) dan
+  ditampilkan di bagian **Catatan** pada detail order.
+- **Frappe Workflow**: konfigurasi Workflow `SFA Sales Order Approval` disiapkan server
+  (`setup.ensure_sales_order_workflow`, dijalankan pada migrate): state `Draf` →
+  `Menunggu Persetujuan` → `Disetujui` (docstatus 1) / `Ditolak`; transisi `Ajukan` (Sales
+  User/Canvasser), `Setujui`/`Tolak` (Sales Manager), `Perbaiki` (Sales User/Canvasser). Detail
+  order mengembalikan daftar aksi workflow untuk user yang login; tombol aksi tampil sesuai
+  peran dengan dialog konfirmasi (`order.workflow_action`). `order.submit` kini menyetujui lewat
+  workflow (`Setujui`) dan menolak bila order belum diajukan. Custom field
+  `Sales Order.workflow_state` dibuat otomatis oleh mekanisme standar Frappe Workflow.
+- **PDF standar & berbagi**: tombol **Bagikan PDF** memanggil `order.print_pdf` (server
+  merender Print Format standar Sales Order lewat API print Frappe `frappe.get_print`), mengunduh
+  PDF terautentikasi, lalu membuka share sheet sistem (`share_plus`).
+- **Cetak 58 mm**: `ReceiptData.fromSalesOrder` menghasilkan judul **BUKTI PESANAN** dengan baris
+  **BUKAN FAKTUR**; order offline/estimasi diberi label **ESTIMASI** dan catatan total dihitung
+  saat sinkron. Layar `order_receipt_screen.dart` memakai panel printer Bluetooth bersama
+  (`receipt_print_panel.dart`). Cetak 58 mm tersedia dari detail order, dari dialog simpan
+  offline, dan dari kartu antrean order offline.
+- **Nomor SO pada check-out otomatis**: detail kunjungan mengisi kolom nomor Sales Order dari
+  `sales_order` kunjungan dan menyegarkannya setelah membuat order; server `visit.checkout`
+  menautkan Sales Order dari kunjungan (`custom_sfa_store_visit`) bila parameter `sales_order`
+  kosong dan memvalidasi kepemilikan/customer order sebelum mengisi `sales_order` + `has_order`.
+- Test baru Flutter: `test/stage4_order_test.dart` (model komentar/aksi workflow, receipt 58 mm
+  BUKTI PESANAN/BUKAN FAKTUR/ESTIMASI, API workflow & PDF + unduh bytes, widget 320 dp skala 1.5
+  detail order dengan aksi workflow/edit/PDF/komentar, widget edit draft dengan tanggal kirim +
+  catatan + payload, prefill nomor SO kunjungan).
+
+### Screenshot (360 × 720, skala 1.0)
+| Sebelum | Sesudah |
+|---|---|
+| ![Detail order sebelum](docs/screenshots/tahap-4/before_order_detail_360.png) | ![Detail order sesudah](docs/screenshots/tahap-4/after_order_detail_360.png) |
+
+Layar baru ubah draft: ![Ubah draft order](docs/screenshots/tahap-4/after_order_edit_360.png)
+
+Validasi Tahap 4: `flutter analyze` bersih; **105 test Flutter lulus**; **68 test backend
+`sfa_mobile` lulus**; migrasi site dev membuat Workflow `SFA Sales Order Approval` beserta state,
+transisi, dan custom field `Sales Order.workflow_state`.

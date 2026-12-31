@@ -345,6 +345,18 @@ class _OutboxTile extends ConsumerWidget {
               ].join(' • '),
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            if (entry.opType == 'sales_order' && entry.status != 'synced')
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: Key('outboxPrint-${entry.opUuid}'),
+                  onPressed: () => context.push(
+                    '/order-receipt/${Uri.encodeComponent(entry.opUuid)}?offline=1',
+                  ),
+                  icon: const Icon(Icons.print_outlined, size: 18),
+                  label: const Text('Cetak 58 mm (ESTIMASI)'),
+                ),
+              ),
             if (entry.lastError != null && entry.lastError!.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(

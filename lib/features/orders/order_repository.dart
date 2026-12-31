@@ -241,6 +241,82 @@ class OrderRepository {
 
   Future<CreditStatus> creditStatus(String customer) =>
       _api.creditStatus(customer);
+
+  Future<OrderMutationResult> workflowAction({
+    required String name,
+    required String action,
+  }) async {
+    final result = await _api.orderWorkflowAction(name: name, action: action);
+    final order = result.result?.order;
+    final owner = _owner;
+    if (order != null && order.name.isNotEmpty && owner != null) {
+      await _db.cacheOrders([order], owner: owner);
+    }
+    return result;
+  }
+
+  Future<OrderPdfInfo> orderPdf(String name) => _api.orderPrintPdf(name);
+
+  /// Order lokal dari antrean sinkron (belum punya nomor server) untuk cetak estimasi.
+  Future<SalesOrder?> localOrder(String opUuid) async {
+    final owner = _owner;
+    if (owner == null) return null;
+    final entries = await _db.getOutboxEntries(owner: owner);
+    final entry = entries
+        .where((e) => e.opUuid == opUuid && e.opType == 'sales_order')
+        .firstOrNull;
+    if (entry == null) return null;
+    Map<String, dynamic> payload;
+    try {
+      payload = Map<String, dynamic>.from(jsonDecode(entry.payloadJson) as Map);
+    } catch (_) {
+      payload = const {};
+    }
+    final catalog = await _db.getCachedCatalogItems(owner: owner);
+    final names = {for (final item in catalog) item.itemCode: item.itemName};
+    final rawItems = payload['items'];
+    final items = <SalesOrderItem>[];
+    if (rawItems is List) {
+      for (final raw in rawItems) {
+        if (raw is! Map) continue;
+        final code = raw['item_code']?.toString() ?? '';
+        if (code.isEmpty) continue;
+        items.add(
+          SalesOrderItem(
+            itemCode: code,
+            itemName: names[code] ?? code,
+            qty: double.tryParse(raw['qty'].toString()) ?? 0,
+            uom: raw['uom']?.toString(),
+            rate: 0,
+            amount: 0,
+          ),
+        );
+      }
+    }
+    String? customerName;
+    final customer = payload['customer']?.toString() ?? '';
+    if (customer.isNotEmpty) {
+      final outlets = await _db.getCachedOutlets(owner: owner);
+      for (final outlet in outlets) {
+        if (outlet.name == customer) {
+          customerName = outlet.customerName;
+          break;
+        }
+      }
+    }
+    return SalesOrder(
+      name: entry.opUuid,
+      customer: customer,
+      customerName: customerName,
+      status: 'Estimasi',
+      workflowState: 'Offline',
+      docstatus: 0,
+      customSfaUuid: entry.opUuid,
+      customSfaStoreVisit: payload['store_visit']?.toString(),
+      transactionDate: entry.createdAt,
+      items: items,
+    );
+  }
 }
 
 final orderRepositoryProvider = Provider<OrderRepository>(

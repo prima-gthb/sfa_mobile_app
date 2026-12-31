@@ -165,6 +165,23 @@ class ApiClient {
   Future<dynamic> postData(String method, {Map<String, dynamic>? data}) async =>
       (await postEnvelope(method, data: data)).data;
 
+  String get baseUrl => _dio.options.baseUrl;
+
+  Future<List<int>> downloadBytes(String pathOrUrl) async {
+    final target = pathOrUrl.startsWith('http')
+        ? pathOrUrl
+        : '${Uri.parse(_dio.options.baseUrl).origin}$pathOrUrl';
+    try {
+      final response = await _dio.get<List<int>>(
+        target,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return response.data ?? const [];
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
   Future<String> uploadFile(
     Uint8List bytes, {
     required String filename,

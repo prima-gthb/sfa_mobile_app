@@ -235,6 +235,25 @@ class SfaApi {
     return OrderResult.fromJson(_map(data));
   }
 
+  Future<OrderMutationResult> orderWorkflowAction({
+    required String name,
+    required String action,
+  }) async {
+    final envelope = await client.postEnvelope(
+      'order.workflow_action',
+      data: {'name': name, 'action': action},
+    );
+    return _orderMutation(envelope);
+  }
+
+  Future<OrderPdfInfo> orderPrintPdf(String name, {String? printFormat}) async {
+    final data = await client.getData(
+      'order.print_pdf',
+      query: {'name': name, 'print_format': printFormat},
+    );
+    return OrderPdfInfo.fromJson(_map(data));
+  }
+
   // ----------------------------------------------------------------- sync
   Future<SyncPullData> syncPull() async =>
       SyncPullData.fromJson(_map(await client.getData('sync.pull')));

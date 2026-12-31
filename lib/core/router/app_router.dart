@@ -18,10 +18,13 @@ import '../../features/dashboard/dashboard_screen.dart';
 import '../../features/home/home_shell.dart';
 import '../../features/orders/order_create_screen.dart';
 import '../../features/orders/order_detail_screen.dart';
+import '../../features/orders/order_edit_screen.dart';
+import '../../features/orders/order_receipt_screen.dart';
 import '../../features/outlets/geo_tag_screen.dart';
 import '../../features/outlets/noo_request_screen.dart';
 import '../../features/outlets/outlet_detail_screen.dart';
 import '../../core/printer/print_receipt_screen.dart';
+import '../../core/models/sales_order.dart';
 import '../../features/stock/stock_search_screen.dart';
 import '../../features/supervision/supervision_screen.dart';
 import '../../features/visits/checkin_screen.dart';
@@ -124,6 +127,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/order/:name',
         builder: (_, state) =>
             OrderDetailScreen(name: state.pathParameters['name']!),
+      ),
+      GoRoute(
+        path: '/order-edit/:name',
+        builder: (_, state) =>
+            OrderEditScreen(name: state.pathParameters['name']!),
+      ),
+      GoRoute(
+        path: '/order-receipt/:name',
+        builder: (_, state) => OrderReceiptScreen(
+          name: state.pathParameters['name']!,
+          offline: state.uri.queryParameters['offline'] == '1',
+          initialOrder: state.extra is SalesOrder ? state.extra as SalesOrder : null,
+        ),
       ),
       GoRoute(
         path: '/outlet/:name',
