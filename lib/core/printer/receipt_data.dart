@@ -1,3 +1,4 @@
+import '../models/billing.dart';
 import '../models/canvass.dart';
 import '../models/sales_order.dart';
 import '../utils/format.dart';
@@ -30,6 +31,7 @@ class ReceiptData {
     this.salesPerson,
     this.session,
     this.returnAgainst,
+    this.receiptNo,
     required this.items,
     required this.total,
     required this.paid,
@@ -40,6 +42,8 @@ class ReceiptData {
     this.notices = const [],
     this.showPayment = true,
     this.totalNote,
+    this.totalLabel = 'Total',
+    this.extraLines = const [],
   });
 
   final String title;
@@ -50,6 +54,7 @@ class ReceiptData {
   final String? salesPerson;
   final String? session;
   final String? returnAgainst;
+  final String? receiptNo;
   final List<ReceiptItem> items;
   final double total;
   final double paid;
@@ -60,6 +65,8 @@ class ReceiptData {
   final List<String> notices;
   final bool showPayment;
   final String? totalNote;
+  final String totalLabel;
+  final List<String> extraLines;
 
   String get moneyPrefix => (currency ?? '').trim();
 
@@ -98,6 +105,39 @@ class ReceiptData {
       outstanding: invoice.outstandingAmount,
       companyName: companyName,
       currency: invoice.currency,
+    );
+  }
+
+  factory ReceiptData.fromPayment(
+    PaymentEntryDraft payment, {
+    String? companyName,
+  }) {
+    final amount = payment.receivedAmount > 0
+        ? payment.receivedAmount
+        : payment.paidAmount;
+    return ReceiptData(
+      title: 'BUKTI PEMBAYARAN',
+      invoiceName: payment.name,
+      dateText: formatDate(payment.postingDate ?? payment.creation),
+      customerName: payment.customerName ?? payment.customer,
+      customerId: payment.customer,
+      salesPerson: payment.salesPerson,
+      receiptNo: payment.receiptNo,
+      items: const [],
+      total: amount,
+      paid: amount,
+      outstanding: 0,
+      companyName: companyName,
+      currency: 'IDR',
+      notices: const ['PEMBAYARAN DITERIMA'],
+      showPayment: false,
+      totalLabel: 'Dibayar',
+      extraLines: [
+        if (payment.modeOfPayment != null) 'Mode: ${payment.modeOfPayment}',
+        if (payment.referenceNo != null) 'Ref: ${payment.referenceNo}',
+        'Status: ${payment.isSubmitted ? 'Terkonfirmasi' : 'Draft'}',
+      ],
+      footer: 'Simpan bukti ini',
     );
   }
 
@@ -153,6 +193,9 @@ class ReceiptData {
     }
     lines.add('-' * width);
     lines.addAll(_wrap('No: $invoiceName', width));
+    if (receiptNo != null && receiptNo!.isNotEmpty) {
+      lines.addAll(_wrap('No. Bukti: $receiptNo', width));
+    }
     lines.addAll(_wrap('Tgl: $dateText', width));
     lines.addAll(_wrap('Outlet: $customerName', width));
     lines.addAll(_wrap('Customer: $customerId', width));
@@ -166,6 +209,9 @@ class ReceiptData {
       lines.addAll(_wrap('Retur dari: $returnAgainst', width));
     }
     lines.add('-' * width);
+    for (final extra in extraLines) {
+      lines.addAll(_wrap(extra, width));
+    }
     for (final item in items) {
       lines.addAll(_wrap(item.name, width));
       final qtyText = '${formatQty(item.qty)} ${item.uom ?? ''}'.trim();
@@ -175,11 +221,11 @@ class ReceiptData {
       final amountText = item.isFreeItem ? '0' : money(item.amount);
       lines.add(_leftRight(left, amountText, width));
     }
-    lines.add('-' * width);
+    if (items.isNotEmpty) lines.add('-' * width);
     if (totalNote != null) {
       lines.addAll(_wrap(totalNote!, width).map((e) => _center(e, width)));
     } else {
-      lines.add(_leftRight('Total', money(total), width));
+      lines.add(_leftRight(totalLabel, money(total), width));
     }
     if (showPayment) {
       lines.add(_leftRight('Dibayar', money(paid), width));

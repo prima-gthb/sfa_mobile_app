@@ -362,6 +362,13 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
                   Text(
                     'Total: ${formatMoney(order.displayTotal, currency: order.currency)}',
                   ),
+                  if (order.requiresEscalation) ...[
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Order memerlukan persetujuan eskalasi Sales Manager.',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                 ],
                 for (final warning in result?.warnings ?? const <OrderWarning>[])

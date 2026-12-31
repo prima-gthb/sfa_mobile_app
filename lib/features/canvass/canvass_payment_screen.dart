@@ -95,16 +95,26 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
         ref.invalidate(canvassCurrentProvider);
         ref.invalidate(canvassSessionDetailProvider(session.name));
         ref.invalidate(canvassHistoryProvider);
-        _show(
-          outcome.status == 'exists'
-              ? 'Draft pembayaran sudah ada di server.'
-              : 'Draft pembayaran canvass tersimpan.',
-        );
-        context.pop(true);
+        final payment = outcome.payment;
+        if (payment != null && (payment.receiptNo ?? '').isNotEmpty) {
+          context.pushReplacement(
+            '/payment-receipt/${Uri.encodeComponent(payment.name)}',
+          );
+        } else {
+          _show(
+            outcome.status == 'exists'
+                ? 'Draft pembayaran sudah ada di server.'
+                : 'Draft pembayaran canvass tersimpan.',
+          );
+          context.pop(true);
+        }
       } else if (outcome.status == 'pending') {
         ref.invalidate(canvassCurrentProvider);
         ref.invalidate(canvassSessionDetailProvider(session.name));
-        _show(outcome.message ?? 'Pembayaran tersimpan offline dan akan disinkronkan.');
+        _show(
+          outcome.message ??
+              'Pembayaran tersimpan offline. Bukti bernomor tersedia setelah sinkron.',
+        );
         context.pop(true);
       } else {
         _show(outcome.message ?? 'Gagal menyimpan pembayaran canvass.');

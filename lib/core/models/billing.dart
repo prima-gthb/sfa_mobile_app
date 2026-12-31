@@ -180,6 +180,7 @@ class PaymentEntryDraft {
     this.paidTo,
     this.paidAmount = 0,
     this.receivedAmount = 0,
+    this.receiptNo,
     this.referenceNo,
     this.referenceDate,
     this.remarks,
@@ -204,6 +205,7 @@ class PaymentEntryDraft {
   final String? paidTo;
   final double paidAmount;
   final double receivedAmount;
+  final String? receiptNo;
   final String? referenceNo;
   final DateTime? referenceDate;
   final String? remarks;
@@ -231,6 +233,7 @@ class PaymentEntryDraft {
         paidTo: asString(json['paid_to']),
         paidAmount: asDouble(json['paid_amount']) ?? 0,
         receivedAmount: asDouble(json['received_amount']) ?? 0,
+        receiptNo: asString(json['custom_sfa_receipt_no']),
         referenceNo: asString(json['reference_no']),
         referenceDate: asDateTime(json['reference_date']),
         remarks: asString(json['remarks']),

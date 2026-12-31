@@ -601,3 +601,35 @@ Test Flutter baru (`test/stage3_field_audit_test.dart`, 5 test):
 Validasi Tahap 3: `flutter analyze` bersih; **125 test Flutter lulus**; **87 test backend `sfa_mobile`
 lulus** (termasuk 7 test baru `test_field_audit.py`). Detail server, langkah `bench migrate`, dan
 rollback ada di README app `sfa_mobile`.
+
+## Pengerasan anti-fraud — Tahap 4 (selesai): order, piutang, retur, stok
+
+Perubahan Flutter (kontrol tetap ditegakkan server; mobile hanya operasional lapangan):
+- **Order eskalasi & piutang**: `SalesOrder` memetakan `custom_sfa_credit_flag`,
+  `custom_sfa_split_invoice_flag/total/count`, `custom_sfa_requires_escalation`, dan
+  `custom_sfa_escalation_reason`; `OrderWarning` memetakan `order_count`/`combined_total` dan
+  mengenali `overdue_invoice`/`split_invoice_detected` sebagai peringatan kredit. Layar detail order
+  menampilkan banner `Menunggu Persetujuan Eskalasi`, chip `Eskalasi`, alasan eskalasi, dan ringkasan
+  pisah nota; dialog simpan draft order mengingatkan persetujuan eskalasi. Aksi approval
+  (`Setujui`/`Tolak`) tetap tidak pernah dirender di mobile; hanya `Ajukan`/`Perbaiki`.
+- **Retur canvass berstatus draft Workflow**: `CanvassInvoice` memetakan `workflow_state` dan
+  `isPendingReturn`; `CanvassSession` memetakan `pending_returns`. Layar retur menampilkan info bahwa
+  retur wajib disetujui Sales Manager lalu diterima gudang; setelah `create_return` berhasil aplikasi
+  menampilkan pesan "menunggu persetujuan Sales Manager" dan tidak membuka cetak nota final sebelum
+  disetujui/diterima. Tombol berubah menjadi **Ajukan Retur Canvass**. Offline/pending tetap masuk
+  antrean seperti sebelumnya.
+- **Bukti pembayaran bernomor**: `PaymentEntryDraft` memetakan `custom_sfa_receipt_no`;
+  `ReceiptData.fromPayment` membuat preview 58 mm berjudul **BUKTI PEMBAYARAN** dengan baris
+  `No. Bukti: SFA-RCPT-...`, mode, referensi, status, dan nominal `Dibayar`. Screen baru
+  `PaymentReceiptScreen` (route `/payment-receipt/:name`) memakai `ReceiptPrintPanel` yang sudah ada.
+  `PaymentDraftScreen` dan `CanvassPaymentScreen` membuka layar cetak bukti setelah server mengembalikan
+  nomor bukti; draft pembayaran offline menampilkan pesan bahwa bukti bernomor tersedia setelah
+  sinkron. Kartu Draft Pembayaran menampilkan nomor bukti dan tombol **Cetak Bukti**.
+- Test baru `test/stage4_antifraud_test.dart` (4 test): pemetaan field eskalasi/warning/pisah nota dan
+  `canEdit`; bukti pembayaran 58 mm memuat nomor bukti server (baris ≤ 32 karakter); model retur draft
+  pending vs submitted dan `pending_returns`; widget `OrderDetailScreen` 320 dp skala 1.5 menampilkan
+  banner eskalasi tanpa tombol approval mobile dan tanpa overflow.
+
+Validasi Tahap 4: `flutter analyze` bersih; **129 test Flutter lulus**; **91 test backend `sfa_mobile`
+lulus** (4 test baru `test_stage4_antifraud.py` + penyesuaian test canvass/order). Detail server,
+konfigurasi, `bench migrate`, dan rollback ada di README app `sfa_mobile`.

@@ -8,6 +8,7 @@ import '../../features/auth/login_screen.dart';
 import '../../features/auth/splash_screen.dart';
 import '../../features/billing/billing_screen.dart';
 import '../../features/billing/payment_draft_screen.dart';
+import '../../features/billing/payment_receipt_screen.dart';
 import '../../features/canvass/canvass_history_screen.dart';
 import '../../features/canvass/canvass_invoice_screen.dart';
 import '../../features/canvass/canvass_payment_screen.dart';
@@ -73,6 +74,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/receipt/:name',
         builder: (_, state) => PrintReceiptScreen(name: state.pathParameters['name']!),
+      ),
+      GoRoute(
+        path: '/payment-receipt/:name',
+        builder: (_, state) =>
+            PaymentReceiptScreen(name: state.pathParameters['name']!),
       ),
       GoRoute(
         path: '/payment-draft',

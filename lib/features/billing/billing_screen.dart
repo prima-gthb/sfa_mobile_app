@@ -309,6 +309,7 @@ class _PaymentDraftCard extends StatelessWidget {
               [
                 payment.name,
                 formatMoney(payment.receivedAmount, currency: 'IDR'),
+                if (payment.receiptNo != null) 'Bukti ${payment.receiptNo}',
                 if (payment.modeOfPayment != null) payment.modeOfPayment!,
                 if (payment.postingDate != null)
                   formatDate(payment.postingDate),
@@ -337,6 +338,18 @@ class _PaymentDraftCard extends StatelessWidget {
                     if (payment.remarks != null) payment.remarks!,
                   ].join(' • '),
                   style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            if (payment.receiptNo != null && payment.receiptNo!.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: Key('printPaymentReceipt-${payment.name}'),
+                  onPressed: () => context.push(
+                    '/payment-receipt/${Uri.encodeComponent(payment.name)}',
+                  ),
+                  icon: const Icon(Icons.print_outlined),
+                  label: const Text('Cetak Bukti'),
                 ),
               ),
           ],

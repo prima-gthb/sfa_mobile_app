@@ -235,6 +235,7 @@ class CanvassInvoice {
     this.postingDate,
     this.dueDate,
     this.status,
+    this.workflowState,
     this.docstatus = 0,
     this.isReturn = false,
     this.returnAgainst,
@@ -260,6 +261,7 @@ class CanvassInvoice {
   final DateTime? postingDate;
   final DateTime? dueDate;
   final String? status;
+  final String? workflowState;
   final int docstatus;
   final bool isReturn;
   final String? returnAgainst;
@@ -279,6 +281,11 @@ class CanvassInvoice {
 
   bool get isDraft => docstatus == 0;
   bool get isSubmitted => docstatus == 1;
+  bool get isPendingReturn =>
+      isReturn &&
+      docstatus == 0 &&
+      workflowState != null &&
+      workflowState != 'Ditolak';
 
   factory CanvassInvoice.fromJson(Map<String, dynamic> json) => CanvassInvoice(
         name: asString(json['name']) ?? '',
@@ -288,6 +295,7 @@ class CanvassInvoice {
         postingDate: asDateTime(json['posting_date']),
         dueDate: asDateTime(json['due_date']),
         status: asString(json['status']),
+        workflowState: asString(json['workflow_state']),
         docstatus: asInt(json['docstatus']) ?? 0,
         isReturn: asBool(json['is_return']),
         returnAgainst: asString(json['return_against']),
@@ -346,6 +354,7 @@ class CanvassSession {
     this.stockEntries = const [],
     this.invoices = const [],
     this.returns = const [],
+    this.pendingReturns = const [],
     this.payments = const [],
   });
 
@@ -384,6 +393,7 @@ class CanvassSession {
   final List<CanvassStockEntry> stockEntries;
   final List<CanvassInvoice> invoices;
   final List<CanvassInvoice> returns;
+  final List<CanvassInvoice> pendingReturns;
   final List<CanvassPaymentBrief> payments;
 
   bool get isOpen => status == 'Open';
@@ -428,6 +438,9 @@ class CanvassSession {
             .toList(),
         invoices: asList(json['invoices']).map((e) => CanvassInvoice.fromJson(asMap(e))).toList(),
         returns: asList(json['returns']).map((e) => CanvassInvoice.fromJson(asMap(e))).toList(),
+        pendingReturns: asList(json['pending_returns'])
+            .map((e) => CanvassInvoice.fromJson(asMap(e)))
+            .toList(),
         payments: asList(json['payments'])
             .map((e) => CanvassPaymentBrief.fromJson(asMap(e)))
             .toList(),

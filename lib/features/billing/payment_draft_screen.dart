@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/config_providers.dart';
@@ -123,12 +124,19 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
       await ref.read(syncControllerProvider.notifier).notifyLocalChange();
       if (!mounted) return;
       if (outcome.isSynced) {
-        _show(
-          outcome.status == 'exists'
-              ? 'Draft pembayaran sudah ada di server.'
-              : 'Draft pembayaran tersimpan.',
-        );
-        Navigator.of(context).pop(true);
+        final payment = outcome.payment;
+        if (payment != null && (payment.receiptNo ?? '').isNotEmpty) {
+          context.pushReplacement(
+            '/payment-receipt/${Uri.encodeComponent(payment.name)}',
+          );
+        } else {
+          _show(
+            outcome.status == 'exists'
+                ? 'Draft pembayaran sudah ada di server.'
+                : 'Draft pembayaran tersimpan.',
+          );
+          Navigator.of(context).pop(true);
+        }
       } else if (outcome.isPending) {
         _show(
           outcome.message ??

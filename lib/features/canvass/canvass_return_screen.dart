@@ -56,6 +56,12 @@ class _CanvassReturnScreenState extends ConsumerState<CanvassReturnScreen> {
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  const InfoBanner(
+                    text:
+                        'Retur wajib disetujui Sales Manager lalu diterima gudang sebelum stok dan nota kredit diproses.',
+                    icon: Icons.fact_check_outlined,
+                  ),
+                  const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: invoices.any((i) => i.name == _invoiceName)
                         ? _invoiceName
@@ -179,9 +185,13 @@ class _ReturnItemsFormState extends ConsumerState<_ReturnItemsForm> {
         ref.invalidate(canvassSessionDetailProvider(widget.sessionName));
         ref.invalidate(canvassHistoryProvider);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Retur ${outcome.invoice!.name} tersimpan.')),
+          SnackBar(
+            content: Text(
+              'Retur ${outcome.invoice!.name} diajukan dan menunggu persetujuan Sales Manager.',
+            ),
+          ),
         );
-        context.pushReplacement('/receipt/${outcome.invoice!.name}');
+        context.pop(true);
       } else if (outcome.status == 'pending') {
         ref.invalidate(canvassCurrentProvider);
         ref.invalidate(canvassHistoryProvider);
@@ -266,7 +276,7 @@ class _ReturnItemsFormState extends ConsumerState<_ReturnItemsForm> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.assignment_return_outlined),
-              label: Text(_submitting ? 'Menyimpan...' : 'Buat Retur Canvass'),
+              label: Text(_submitting ? 'Menyimpan...' : 'Ajukan Retur Canvass'),
             ),
           ],
         );

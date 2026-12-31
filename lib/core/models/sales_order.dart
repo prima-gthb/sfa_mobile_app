@@ -18,6 +18,8 @@ class OrderWarning {
     this.orderTotal,
     this.projectedOutstanding,
     this.exceedAmount,
+    this.orderCount,
+    this.combinedTotal,
   });
 
   final String code;
@@ -35,9 +37,15 @@ class OrderWarning {
   final double? orderTotal;
   final double? projectedOutstanding;
   final double? exceedAmount;
+  final int? orderCount;
+  final double? combinedTotal;
 
   bool get isStock => type == 'stock' || code == 'insufficient_stock';
-  bool get isCredit => type == 'credit' || code == 'credit_limit_exceeded';
+  bool get isCredit =>
+      type == 'credit' ||
+      code == 'credit_limit_exceeded' ||
+      code == 'overdue_invoice' ||
+      code == 'split_invoice_detected';
 
   factory OrderWarning.fromJson(Map<String, dynamic> json) => OrderWarning(
         code: asString(json['code']) ?? 'warning',
@@ -55,6 +63,8 @@ class OrderWarning {
         orderTotal: asDouble(json['order_total']),
         projectedOutstanding: asDouble(json['projected_outstanding']),
         exceedAmount: asDouble(json['exceed_amount']),
+        orderCount: asInt(json['order_count']),
+        combinedTotal: asDouble(json['combined_total']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -73,6 +83,8 @@ class OrderWarning {
         'order_total': orderTotal,
         'projected_outstanding': projectedOutstanding,
         'exceed_amount': exceedAmount,
+        'order_count': orderCount,
+        'combined_total': combinedTotal,
       };
 }
 
@@ -192,6 +204,12 @@ class SalesOrder {
     this.customSfaStoreVisit,
     this.customSfaSalesPerson,
     this.customSfaClientCreatedAt,
+    this.creditFlag = false,
+    this.splitInvoiceFlag = false,
+    this.splitInvoiceTotal = 0,
+    this.splitInvoiceCount = 0,
+    this.requiresEscalation = false,
+    this.escalationReason,
     this.creation,
     this.modified,
     this.owner,
@@ -220,6 +238,12 @@ class SalesOrder {
   final String? customSfaStoreVisit;
   final String? customSfaSalesPerson;
   final DateTime? customSfaClientCreatedAt;
+  final bool creditFlag;
+  final bool splitInvoiceFlag;
+  final double splitInvoiceTotal;
+  final int splitInvoiceCount;
+  final bool requiresEscalation;
+  final String? escalationReason;
   final DateTime? creation;
   final DateTime? modified;
   final String? owner;
@@ -253,6 +277,12 @@ class SalesOrder {
         customSfaStoreVisit: asString(json['custom_sfa_store_visit']),
         customSfaSalesPerson: asString(json['custom_sfa_sales_person']),
         customSfaClientCreatedAt: asDateTime(json['custom_sfa_client_created_at']),
+        creditFlag: asBool(json['custom_sfa_credit_flag']),
+        splitInvoiceFlag: asBool(json['custom_sfa_split_invoice_flag']),
+        splitInvoiceTotal: asDouble(json['custom_sfa_split_invoice_total']) ?? 0,
+        splitInvoiceCount: asInt(json['custom_sfa_split_invoice_count']) ?? 0,
+        requiresEscalation: asBool(json['custom_sfa_requires_escalation']),
+        escalationReason: asString(json['custom_sfa_escalation_reason']),
         creation: asDateTime(json['creation']),
         modified: asDateTime(json['modified']),
         owner: asString(json['owner']),
@@ -284,6 +314,12 @@ class SalesOrder {
         'custom_sfa_store_visit': customSfaStoreVisit,
         'custom_sfa_sales_person': customSfaSalesPerson,
         'custom_sfa_client_created_at': customSfaClientCreatedAt?.toIso8601String(),
+        'custom_sfa_credit_flag': creditFlag ? 1 : 0,
+        'custom_sfa_split_invoice_flag': splitInvoiceFlag ? 1 : 0,
+        'custom_sfa_split_invoice_total': splitInvoiceTotal,
+        'custom_sfa_split_invoice_count': splitInvoiceCount,
+        'custom_sfa_requires_escalation': requiresEscalation ? 1 : 0,
+        'custom_sfa_escalation_reason': escalationReason,
         'creation': creation?.toIso8601String(),
         'modified': modified?.toIso8601String(),
         'owner': owner,

@@ -168,6 +168,19 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
               text: 'Order sedang menunggu persetujuan Sales Manager.',
               icon: Icons.hourglass_top,
             ),
+          if (order.workflowState == 'Menunggu Persetujuan Eskalasi')
+            const InfoBanner(
+              text:
+                  'Order memerlukan persetujuan eskalasi Sales Manager karena limit piutang, invoice overdue, atau indikasi pisah nota.',
+              icon: Icons.priority_high_outlined,
+            ),
+          if (order.requiresEscalation &&
+              order.workflowState != 'Menunggu Persetujuan Eskalasi')
+            const InfoBanner(
+              text:
+                  'Order ditandai eskalasi. Saat diajukan, persetujuan harus dilakukan Sales Manager di Desk.',
+              icon: Icons.warning_amber_outlined,
+            ),
           if (order.workflowState == 'Ditolak')
             const InfoBanner(
               text: 'Order ditolak. Perbaiki draft lalu ajukan kembali.',
@@ -209,6 +222,11 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
                       ),
                       if (order.workflowState != null)
                         StatusChip(label: order.workflowState!, color: Colors.indigo),
+                      if (order.requiresEscalation)
+                        const StatusChip(
+                          label: 'Eskalasi',
+                          color: Colors.deepOrange,
+                        ),
                       if (order.customSfaUuid != null)
                         StatusChip(
                           label:
@@ -225,6 +243,14 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
                   if (order.customSfaStoreVisit != null)
                     _kv('Kunjungan', order.customSfaStoreVisit!),
                   _kv('Sales Person', order.customSfaSalesPerson ?? '-'),
+                  if ((order.escalationReason ?? '').isNotEmpty)
+                    _kv('Alasan eskalasi', order.escalationReason!),
+                  if (order.splitInvoiceFlag)
+                    _kv(
+                      'Pisah nota',
+                      '${order.splitInvoiceCount} order • '
+                          '${formatMoney(order.splitInvoiceTotal, currency: order.currency)}',
+                    ),
                 ],
               ),
             ),

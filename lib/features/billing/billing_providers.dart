@@ -28,3 +28,8 @@ final paymentDraftsProvider =
       .watch(billingRepositoryProvider)
       .paymentDrafts(status: status.isEmpty ? null : status);
 });
+
+final paymentDraftDetailProvider =
+    FutureProvider.autoDispose.family<PaymentEntryDraft, String>((ref, name) {
+  return ref.watch(billingRepositoryProvider).paymentDraftDetail(name: name);
+});
