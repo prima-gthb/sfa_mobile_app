@@ -93,7 +93,9 @@ class CanvassStockEntry {
   factory CanvassStockEntry.fromJson(Map<String, dynamic> json) => CanvassStockEntry(
         name: asString(json['name']) ?? '',
         uuid: asString(json['custom_sfa_uuid']),
-        purpose: asString(json['custom_sfa_purpose']),
+        purpose: asString(json['canvass_purpose']) ??
+            asString(json['custom_sfa_purpose']) ??
+            _canvassStockPurpose(json['stock_entry_type']),
         stockEntryType: asString(json['stock_entry_type']),
         fromWarehouse: asString(json['from_warehouse']),
         toWarehouse: asString(json['to_warehouse']),
@@ -307,7 +309,7 @@ class CanvassInvoice {
         updateStock: asBool(json['update_stock']),
         setWarehouse: asString(json['set_warehouse']),
         session: asString(json['custom_sfa_canvass_session']),
-        salesPerson: asString(json['custom_sfa_sales_person']),
+        salesPerson: asString(json['sales_person'] ?? json['custom_sfa_sales_person']),
         storeVisit: asString(json['custom_sfa_store_visit']),
         creation: asDateTime(json['creation']),
         items: asList(json['items']).map((e) => CanvassInvoiceItem.fromJson(asMap(e))).toList(),
@@ -535,7 +537,9 @@ class CanvassVehicleWarehouse {
         name: asString(json['name']) ?? '',
         warehouseName: asString(json['warehouse_name']) ?? asString(json['name']),
         company: asString(json['company']),
-        isVehicle: asBool(json['is_vehicle']) || asBool(json['custom_sfa_is_vehicle_warehouse']),
+        isVehicle: asBool(json['is_vehicle']) ||
+            asString(json['warehouse_type']) == 'Vehicle' ||
+            asBool(json['custom_sfa_is_vehicle_warehouse']),
       );
 }
 
@@ -615,4 +619,15 @@ class CanvassHistory {
         invoices:
             asList(json['invoices']).map((e) => CanvassInvoice.fromJson(asMap(e))).toList(),
       );
+}
+
+String? _canvassStockPurpose(Object? stockEntryType) {
+  switch (stockEntryType) {
+    case 'SFA Canvass Load':
+      return 'Load';
+    case 'SFA Canvass Return':
+      return 'Return';
+    default:
+      return null;
+  }
 }

@@ -165,7 +165,7 @@ class ReceiptData {
       dateText: formatDate(order.transactionDate ?? order.creation),
       customerName: order.customerName ?? order.customer,
       customerId: order.customer,
-      salesPerson: order.customSfaSalesPerson,
+      salesPerson: order.salesPerson,
       items: items,
       total: total,
       paid: 0,

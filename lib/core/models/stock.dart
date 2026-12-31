@@ -17,14 +17,17 @@ class WarehouseInfo {
         name: asString(json['name']) ?? '',
         warehouseName: asString(json['warehouse_name']) ?? asString(json['name']) ?? '',
         company: asString(json['company']),
-        isVehicle: asBool(json['custom_sfa_is_vehicle_warehouse']),
+        isVehicle: asBool(json['is_vehicle']) ||
+            asString(json['warehouse_type']) == 'Vehicle' ||
+            asBool(json['custom_sfa_is_vehicle_warehouse']),
       );
 
   Map<String, dynamic> toJson() => {
         'name': name,
         'warehouse_name': warehouseName,
         'company': company,
-        'custom_sfa_is_vehicle_warehouse': isVehicle ? 1 : 0,
+        'warehouse_type': isVehicle ? 'Vehicle' : null,
+        'is_vehicle': isVehicle ? 1 : 0,
       };
 }
 
@@ -305,7 +308,9 @@ class StockWarehouseRow {
         projectedQty: asDouble(json['projected_qty']) ?? 0,
         availableInUom: asDouble(json['available_in_uom']) ?? 0,
         uom: asString(json['uom']),
-        isVehicle: asBool(json['custom_sfa_is_vehicle_warehouse']),
+        isVehicle: asBool(json['is_vehicle']) ||
+            asString(json['warehouse_type']) == 'Vehicle' ||
+            asBool(json['custom_sfa_is_vehicle_warehouse']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -318,7 +323,8 @@ class StockWarehouseRow {
         'projected_qty': projectedQty,
         'available_in_uom': availableInUom,
         'uom': uom,
-        'custom_sfa_is_vehicle_warehouse': isVehicle ? 1 : 0,
+        'warehouse_type': isVehicle ? 'Vehicle' : null,
+        'is_vehicle': isVehicle ? 1 : 0,
       };
 }
 

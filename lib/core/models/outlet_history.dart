@@ -49,7 +49,7 @@ class OutletOrderHistory {
         currency: asString(json['currency']),
         grandTotal: asDouble(json['grand_total']) ?? 0,
         roundedTotal: asDouble(json['rounded_total']),
-        salesPerson: asString(json['custom_sfa_sales_person']),
+        salesPerson: asString(json['sales_person'] ?? json['custom_sfa_sales_person']),
         storeVisit: asString(json['custom_sfa_store_visit']),
       );
 }
@@ -128,7 +128,7 @@ class OutletInvoiceHistory {
         paidAmount: asDouble(json['paid_amount']) ?? 0,
         isReturn: asBool(json['is_return']),
         returnAgainst: asString(json['return_against']),
-        salesPerson: asString(json['custom_sfa_sales_person']),
+        salesPerson: asString(json['sales_person'] ?? json['custom_sfa_sales_person']),
         storeVisit: asString(json['custom_sfa_store_visit']),
       );
 }

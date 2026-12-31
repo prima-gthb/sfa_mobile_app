@@ -2,6 +2,7 @@ import '../models/attendance.dart';
 import '../models/billing.dart';
 import '../models/canvass.dart';
 import '../models/credit.dart';
+import '../models/expense.dart';
 import '../models/outlet.dart';
 import '../models/outlet_history.dart';
 import '../models/sales_order.dart';
@@ -380,6 +381,51 @@ class SfaApi {
       data: {'name': name, 'uuid': uuid},
     );
     return _paymentMutation(envelope);
+  }
+
+  // ----------------------------------------------------------------- expense
+  Future<ExpenseOptions> expenseOptions() async =>
+      ExpenseOptions.fromJson(_map(await client.getData('expense.options')));
+
+  Future<ExpenseClaimMutationResult> createExpenseClaim(
+    Map<String, dynamic> payload,
+  ) async {
+    final envelope = await client.postEnvelope(
+      'expense.create_claim',
+      data: payload,
+    );
+    ExpenseClaim? claim;
+    if (envelope.data is Map) {
+      final data = _map(envelope.data);
+      if (data['claim'] is Map) {
+        claim = ExpenseClaim.fromJson(_map(data['claim']));
+      } else if (data.isNotEmpty) {
+        claim = ExpenseClaim.fromJson(data);
+      }
+    }
+    return ExpenseClaimMutationResult(
+      status: envelope.status,
+      claim: claim,
+      message: envelope.message,
+    );
+  }
+
+  Future<List<ExpenseClaim>> listExpenseClaims({int limit = 50}) async {
+    final data = await client.getData(
+      'expense.list_claims',
+      query: {'limit': limit},
+    );
+    return asList(_map(data)['claims'])
+        .map((e) => ExpenseClaim.fromJson(_map(e)))
+        .toList();
+  }
+
+  Future<ExpenseClaim> expenseClaimDetail(String name) async {
+    final data = await client.getData(
+      'expense.detail',
+      query: {'name': name},
+    );
+    return ExpenseClaim.fromJson(_map(data));
   }
 
   // --------------------------------------------------------------- dashboard

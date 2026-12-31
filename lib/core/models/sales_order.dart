@@ -202,7 +202,7 @@ class SalesOrder {
     this.roundedTotal,
     this.customSfaUuid,
     this.customSfaStoreVisit,
-    this.customSfaSalesPerson,
+    this.salesPerson,
     this.customSfaClientCreatedAt,
     this.creditFlag = false,
     this.splitInvoiceFlag = false,
@@ -236,7 +236,7 @@ class SalesOrder {
   final double? roundedTotal;
   final String? customSfaUuid;
   final String? customSfaStoreVisit;
-  final String? customSfaSalesPerson;
+  final String? salesPerson;
   final DateTime? customSfaClientCreatedAt;
   final bool creditFlag;
   final bool splitInvoiceFlag;
@@ -275,7 +275,7 @@ class SalesOrder {
         roundedTotal: asDouble(json['rounded_total']),
         customSfaUuid: asString(json['custom_sfa_uuid']),
         customSfaStoreVisit: asString(json['custom_sfa_store_visit']),
-        customSfaSalesPerson: asString(json['custom_sfa_sales_person']),
+        salesPerson: asString(json['sales_person'] ?? json['custom_sfa_sales_person']),
         customSfaClientCreatedAt: asDateTime(json['custom_sfa_client_created_at']),
         creditFlag: asBool(json['custom_sfa_credit_flag']),
         splitInvoiceFlag: asBool(json['custom_sfa_split_invoice_flag']),
@@ -312,7 +312,7 @@ class SalesOrder {
         'rounded_total': roundedTotal,
         'custom_sfa_uuid': customSfaUuid,
         'custom_sfa_store_visit': customSfaStoreVisit,
-        'custom_sfa_sales_person': customSfaSalesPerson,
+        'sales_person': salesPerson,
         'custom_sfa_client_created_at': customSfaClientCreatedAt?.toIso8601String(),
         'custom_sfa_credit_flag': creditFlag ? 1 : 0,
         'custom_sfa_split_invoice_flag': splitInvoiceFlag ? 1 : 0,

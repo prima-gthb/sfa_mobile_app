@@ -66,7 +66,7 @@ void main() {
                   'customer': 'CUST-1',
                   'customer_name': 'Toko Makmur',
                   'status': 'Checked In',
-                  'custom_sfa_sales_person': 'SP-1',
+                  'sales_person': 'SP-1',
                 },
               },
             ],

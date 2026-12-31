@@ -242,7 +242,7 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
                   _kv('Price List', order.sellingPriceList ?? '-'),
                   if (order.customSfaStoreVisit != null)
                     _kv('Kunjungan', order.customSfaStoreVisit!),
-                  _kv('Sales Person', order.customSfaSalesPerson ?? '-'),
+                  _kv('Sales Person', order.salesPerson ?? '-'),
                   if ((order.escalationReason ?? '').isNotEmpty)
                     _kv('Alasan eskalasi', order.escalationReason!),
                   if (order.splitInvoiceFlag)

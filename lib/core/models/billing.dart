@@ -223,7 +223,7 @@ class PaymentEntryDraft {
         name: asString(json['name']) ?? '',
         uuid: asString(json['custom_sfa_uuid']),
         storeVisit: asString(json['custom_sfa_store_visit']),
-        salesPerson: asString(json['custom_sfa_sales_person']),
+        salesPerson: asString(json['custom_sfa_sales_person'] ?? json['sales_person']),
         customer: asString(json['party']) ?? asString(json['customer']) ?? '',
         customerName: asString(json['party_name']) ?? asString(json['customer_name']),
         company: asString(json['company']),

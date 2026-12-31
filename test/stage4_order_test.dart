@@ -125,7 +125,7 @@ OrderDetailOutcome _orderDetail({
       'rounded_total': 20000,
       'transaction_date': '2026-12-30',
       'delivery_date': '2027-01-02',
-      'custom_sfa_sales_person': 'SP-1',
+      'sales_person': 'SP-1',
       'items': [
         {
           'item_code': 'A1',

@@ -6,7 +6,7 @@ import 'package:sfa_mobile/core/models/today_route.dart';
 import 'package:sfa_mobile/core/models/visit.dart';
 
 void main() {
-  test('Outlet membaca custom field SFA', () {
+  test('Outlet membaca field native SFA', () {
     final outlet = Outlet.fromJson({
       'name': 'CUST-0001',
       'customer_name': 'Toko Makmur',
@@ -14,7 +14,7 @@ void main() {
       'custom_sfa_latitude': -6.2,
       'custom_sfa_longitude': 106.8,
       'custom_sfa_visit_frequency': 'Weekly',
-      'custom_sfa_sales_person': 'SP-1',
+      'sales_person': 'SP-1',
     });
     expect(outlet.customerName, 'Toko Makmur');
     expect(outlet.hasCoordinates, isTrue);

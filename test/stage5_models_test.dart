@@ -36,7 +36,7 @@ Map<String, dynamic> _invoiceJson({
       'update_stock': 1,
       'set_warehouse': 'WH-Vehicle - PP',
       'custom_sfa_canvass_session': 'CS-2026-00001',
-      'custom_sfa_sales_person': 'SP-CV',
+      'sales_person': 'SP-CV',
       'items': [
         {
           'item_code': 'ITEM-1',
@@ -89,8 +89,8 @@ Map<String, dynamic> _sessionJson({String status = 'Open'}) => {
         {
           'name': 'MAT-STE-1',
           'custom_sfa_uuid': 'uid-se',
-          'custom_sfa_purpose': 'Load',
-          'stock_entry_type': 'Material Transfer',
+          'stock_entry_type': 'SFA Canvass Load',
+          'purpose': 'Material Transfer',
           'from_warehouse': 'WH-Main - PP',
           'to_warehouse': 'WH-Vehicle - PP',
           'docstatus': 1,
@@ -128,6 +128,7 @@ void main() {
     expect(session.cashExpected, 70000);
     expect(session.loadStockEntry, 'MAT-STE-1');
     expect(session.stockEntries.single.purpose, 'Load');
+    expect(session.stockEntries.single.stockEntryType, 'SFA Canvass Load');
     expect(session.stockEntries.single.items.single.qty, 5);
     expect(session.deposits.single.amount, 70000);
     expect(session.invoices.single.name, 'ACC-SINV-1');
@@ -142,11 +143,12 @@ void main() {
     expect(invoice.session, 'CS-2026-00001');
     expect(invoice.items.single.itemName, 'Kopi Bubuk');
     expect(invoice.payments.single.allocatedAmount, 20000);
+    expect(invoice.salesPerson, 'SP-CV');
 
     final warehouses = CanvassWarehouses.fromJson({
       'warehouses': [
         {'name': 'WH-Main - PP', 'warehouse_name': 'WH-Main', 'is_vehicle': false},
-        {'name': 'WH-Vehicle - PP', 'warehouse_name': 'WH-Vehicle', 'is_vehicle': true},
+        {'name': 'WH-Vehicle - PP', 'warehouse_name': 'WH-Vehicle', 'warehouse_type': 'Vehicle'},
       ],
       'vehicle_warehouses': [
         {'name': 'WH-Vehicle - PP', 'warehouse_name': 'WH-Vehicle', 'is_vehicle': true},
@@ -261,7 +263,8 @@ void main() {
             'conflict': false,
             'stock_entry': {
               'name': 'MAT-STE-1',
-              'custom_sfa_purpose': 'Load',
+              'stock_entry_type': 'SFA Canvass Load',
+              'canvass_purpose': 'Load',
               'docstatus': 1,
             },
             'session': _sessionJson(),

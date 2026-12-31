@@ -9,6 +9,7 @@ import '../auth/auth_controller.dart';
 import '../billing/billing_providers.dart';
 import '../canvass/canvass_providers.dart';
 import '../dashboard/dashboard_providers.dart';
+import '../expense/expense_providers.dart';
 import '../orders/order_providers.dart';
 import '../visits/visit_providers.dart';
 import 'sync_repository.dart';
@@ -130,6 +131,7 @@ class SyncController extends Notifier<SyncState> {
     ref.invalidate(canvassSessionListProvider);
     ref.invalidate(canvassSessionDetailProvider);
     ref.invalidate(canvassInvoiceDetailProvider);
+    ref.invalidate(expenseClaimsProvider);
   }
 
   Future<SyncPushReport?> syncNow({bool pull = true}) async {

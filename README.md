@@ -633,3 +633,79 @@ Perubahan Flutter (kontrol tetap ditegakkan server; mobile hanya operasional lap
 Validasi Tahap 4: `flutter analyze` bersih; **129 test Flutter lulus**; **91 test backend `sfa_mobile`
 lulus** (4 test baru `test_stage4_antifraud.py` + penyesuaian test canvass/order). Detail server,
 konfigurasi, `bench migrate`, dan rollback ada di README app `sfa_mobile`.
+
+## Pengerasan anti-fraud — Tahap 5 (selesai): pengurangan custom field
+
+Tahap ini mengikuti migrasi server `sfa_mobile` yang memindahkan data ke fitur native
+ERPNext/HRMS/Frappe. Tidak ada dependency baru, DocType baru, atau perubahan antrean
+offline.
+
+Perubahan Flutter (kompatibel dengan respons native sekaligus fallback key lama selama
+masa transisi):
+
+- `core/models/outlet.dart`: `salesPerson` membaca `sales_person` (fallback
+  `custom_sfa_sales_person`) dan `toJson()` menulis `sales_person`.
+- `core/models/outlet_history.dart`, `sales_order.dart`, dan `canvass.dart`: riwayat
+  order/faktur, Sales Order, dan invoice canvass membaca `sales_person`. Properti
+  `SalesOrder.customSfaSalesPerson` diganti menjadi `salesPerson`; pemakai di
+  `receipt_data.dart` dan detail order ikut disesuaikan.
+- `core/models/stock.dart` dan `canvass.dart`: status gudang kendaraan diturunkan dari
+  `is_vehicle` / `warehouse_type == 'Vehicle'` (fallback field lama). `toJson()` menulis
+  `warehouse_type` dan `is_vehicle`, bukan custom field.
+- `core/models/canvass.dart`: `CanvassStockEntry.purpose` membaca `canvass_purpose`,
+  fallback `custom_sfa_purpose`, lalu menurunkan dari Stock Entry Type
+  `SFA Canvass Load` / `SFA Canvass Return`.
+- `core/models/billing.dart`: Payment Entry tetap membaca `custom_sfa_sales_person`
+  (server mempertahankan field itu karena Payment Entry tidak punya tabel Sales Team native),
+  dengan fallback `sales_person`.
+
+File test berubah/baru:
+
+- `test/stage5_native_fields_test.dart` (baru, 3 test): `WarehouseInfo`/`StockWarehouseRow`
+  membaca `warehouse_type`; `CanvassStockEntry` menurunkan purpose dari Stock Entry Type
+  dan `canvass_purpose`; `SalesOrder`/`OutletHistory` membaca `sales_person` dan tidak
+  lagi menulis key custom lama.
+- Penyesuaian fixture test ke key native: `test/models_test.dart`,
+  `test/stage5_models_test.dart`, `test/stage4_order_test.dart`,
+  `test/offline_photo_sync_test.dart`.
+
+Validasi: `flutter analyze` bersih (0 issue); **132 test Flutter lulus** (`flutter test`).
+Detail server (patch migrasi, hook permission Sales Team, `bench migrate`, rollback) ada
+di README backend `sfa_mobile` pada bagian “Pengerasan anti-fraud — Tahap 5”.
+
+## Pengerasan anti-fraud — Tahap 6 (selesai): monitoring dan biaya lapangan
+
+Tahap 6 di sisi Flutter menambahkan fitur operasional lapangan **Biaya Lapangan**
+(Expense Claim HRMS) dengan antrean offline yang aman, serta tetap menjaga semua
+layar supervisi/rekonsiliasi/approval hanya di Desk Frappe.
+
+Perubahan Flutter:
+
+- `core/models/expense.dart`: model `ExpenseType`, `ExpenseOptions`,
+  `ExpenseClaimLine`, `ExpenseClaim`, dan `ExpenseClaimMutationResult`.
+- `core/network/sfa_api.dart`: endpoint `expense.options`, `expense.create_claim`,
+  `expense.list_claims`, dan `expense.detail`.
+- `features/expense/expense_repository.dart`: cache opsi biaya dan riwayat terakhir
+  di database lokal; `submitClaim` mencoba online lalu saat error jaringan
+  memasukkan operasi `expense_claim` ke outbox (UUID idempotent, tidak menggandakan
+  antrean saat diulang) dan mencoba push langsung; daftar klaim menggabungkan klaim
+  server dengan antrean offline (`Menunggu sinkron`/`Gagal sinkron`).
+- `features/expense/expense_providers.dart`: provider repository, opsi, dan daftar
+  klaim.
+- `features/expense/expense_screen.dart`: form Jenis Biaya, Nominal, Tanggal Biaya
+  (date picker, tidak boleh masa depan), Keterangan, Catatan Tambahan; validasi
+  nominal > 0; dialog status terkirim/tersimpan offline; daftar riwayat beserta
+  status approval (approval tetap dilakukan supervisor di Desk).
+- `core/router/app_router.dart`: route `/expense`.
+- `features/home/home_shell.dart`: menu grid **Biaya** menuju `/expense`.
+- `features/sync/sync_controller.dart`: invalidasi `expenseClaimsProvider` setelah
+  sinkronisasi/notify local change.
+- `test/stage6_expense_test.dart` (baru, 4 test): parsing model; submit online tanpa
+  outbox; submit offline -> outbox -> push ulang tanpa duplikat (op type
+  `expense_claim`, payload UUID/amount/jenis); fallback cache opsi dan riwayat saat
+  offline.
+
+Validasi Tahap 6: `flutter analyze` bersih (0 issue); **136 test Flutter lulus**
+(`flutter test`). Detail server (metrik monitoring, Notification/Assignment Rule,
+Insights, Shift HRMS, API Expense Claim, `bench migrate`, rollback) ada di README
+backend `sfa_mobile` pada bagian “Pengerasan anti-fraud — Tahap 6”.
