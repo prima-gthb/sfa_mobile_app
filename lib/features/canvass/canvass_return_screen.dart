@@ -203,6 +203,18 @@ class _ReturnItemsFormState extends ConsumerState<_ReturnItemsForm> {
           ),
         );
         context.pop(true);
+      } else if (outcome.isReview) {
+        ref.invalidate(canvassCurrentProvider);
+        ref.invalidate(canvassHistoryProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              outcome.message ??
+                  'Nota retur canvass ditolak server dan ditandai Perlu Review untuk supervisor.',
+            ),
+          ),
+        );
+        context.pop(true);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(outcome.message ?? 'Gagal membuat retur canvass.')),

@@ -290,9 +290,12 @@ class _OutboxTile extends ConsumerWidget {
       case 'canvass_payment':
         return 'Bayar Canvass ${payload['sales_invoice'] ?? ''}';
       case queueActionOpType:
-        final action = payload['action'] == 'discard'
-            ? 'Buang'
-            : 'Gunakan Data Server';
+        final action = switch (payload['action']) {
+          'discard' => 'Buang',
+          'use_server' => 'Gunakan Data Server',
+          'review' => 'Review',
+          _ => 'Aksi Antrean',
+        };
         return 'Aksi Antrean: $action ${payload['op_type'] ?? ''}';
     }
     final items = payload['items'];

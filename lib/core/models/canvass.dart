@@ -249,6 +249,13 @@ class CanvassInvoice {
     this.outstandingAmount = 0,
     this.pendingConfirmationAmount = 0,
     this.availableAmount = 0,
+    this.paymentType = 'Credit',
+    this.creditFlag = false,
+    this.splitInvoiceFlag = false,
+    this.splitInvoiceTotal = 0,
+    this.splitInvoiceCount = 0,
+    this.requiresEscalation = false,
+    this.escalationReason,
     this.paidAmount = 0,
     this.updateStock = false,
     this.setWarehouse,
@@ -279,6 +286,13 @@ class CanvassInvoice {
   final double outstandingAmount;
   final double pendingConfirmationAmount;
   final double availableAmount;
+  final String paymentType;
+  final bool creditFlag;
+  final bool splitInvoiceFlag;
+  final double splitInvoiceTotal;
+  final int splitInvoiceCount;
+  final bool requiresEscalation;
+  final String? escalationReason;
   final double paidAmount;
   final bool updateStock;
   final String? setWarehouse;
@@ -327,6 +341,13 @@ class CanvassInvoice {
       outstandingAmount: outstanding,
       pendingConfirmationAmount: pending,
       availableAmount: availableRaw ?? (outstanding - pending < 0 ? 0 : outstanding - pending),
+      paymentType: asString(json['custom_sfa_canvass_payment_type']) ?? 'Credit',
+      creditFlag: asBool(json['custom_sfa_credit_flag']),
+      splitInvoiceFlag: asBool(json['custom_sfa_split_invoice_flag']),
+      splitInvoiceTotal: asDouble(json['custom_sfa_split_invoice_total']) ?? 0,
+      splitInvoiceCount: asInt(json['custom_sfa_split_invoice_count']) ?? 0,
+      requiresEscalation: asBool(json['custom_sfa_requires_escalation']),
+      escalationReason: asString(json['custom_sfa_escalation_reason']),
       paidAmount: asDouble(json['paid_amount']) ?? 0,
       updateStock: asBool(json['update_stock']),
       setWarehouse: asString(json['set_warehouse']),
@@ -487,6 +508,7 @@ class CanvassInvoiceMutationResult {
 
   bool get isSuccess => status == 'success' || status == 'exists';
   bool get isConflict => status == 'conflict' || conflict;
+  bool get isReview => status == 'review';
 }
 
 class CanvassPaymentMutationResult {

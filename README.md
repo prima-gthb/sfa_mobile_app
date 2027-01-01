@@ -804,3 +804,38 @@ Detail server, custom field, laporan setoran, `bench migrate`, dan rollback ada 
 Rollback Flutter: revert perubahan Tahap 3. Antrean lokal berstatus `review` tetap tersimpan;
 setelah server lama terpasang, entri dapat dikirim ulang manual lewat **Kirim Ulang**. Jangan
 membersihkan data aplikasi sebelum antrean dipastikan kosong.
+
+## Tahap 4 (baru) — kredit canvass, jenis pembayaran, dan review supervisor
+
+Perubahan Flutter (server tetap penentu aturan kredit/tunai):
+
+- `features/canvass/canvass_invoice_screen.dart`: pilihan **Jenis Pembayaran** `Kredit`/`Tunai`
+  (default Kredit) dikirim sebagai `payment_type` pada payload invoice; catatan bawah menjelaskan
+  Tunai wajib lunas dengan Payment Entry tunai submitted sebelum sesi ditutup, sedangkan Kredit
+  mengikuti limit piutang, jatuh tempo, dan pisah nota outlet. Status review menampilkan pesan
+  server dan kembali tanpa menghapus antrean.
+- `core/models/canvass.dart`: `CanvassInvoice` memetakan `custom_sfa_canvass_payment_type`
+  menjadi `paymentType`, serta `creditFlag`, `splitInvoiceFlag`, `splitInvoiceTotal`,
+  `splitInvoiceCount`, `requiresEscalation`, dan `escalationReason`;
+  `CanvassInvoiceMutationResult` memiliki getter `isReview`.
+- `features/canvass/canvass_repository.dart`: hasil push offline gagal untuk invoice/retur canvass
+  dipetakan ke status `review` dan payload lokal tetap berada di outbox.
+- `features/sync/sync_repository.dart`: kegagalan push `canvass_invoice`/`canvass_return`
+  ditandai `review` (Perlu Review), `lastError` menyimpan alasan server, `nextAttemptAt` null,
+  payload tidak dihapus, dan tidak di-retry otomatis. Kegagalan pembayaran tetap memakai
+  `payment_exceeds_available`.
+- `features/canvass/canvass_return_screen.dart`: status review retur canvass ditampilkan tanpa
+  menghapus antrean.
+- `features/orders/orders_screen.dart`: label antrean `queue_action` aksi `review` dikenali.
+- Test baru `test/stage4_canvass_credit_test.dart` (3 test): pemetaan tipe pembayaran, jatuh
+  tempo, dan flag invoice; kegagalan sync `canvass_invoice` dan `canvass_return` menjadi
+  `review` tanpa menghapus payload/ID dan tetap dihitung sebagai antrean aktif (tidak di-retry
+  otomatis); repository offline memetakan nota ditolak ke `isReview` dengan outbox tetap 1.
+
+Validasi Tahap 4: `flutter analyze` bersih (0 issue); **155 test Flutter lulus** (`flutter test`).
+Detail server (setting pengecualian tunai lunas, verifikasi Payment Entry, custom field, migrate,
+rollback) ada di README backend `sfa_mobile`.
+
+Rollback Flutter: revert perubahan Tahap 4. Entri `canvass_invoice`/`canvass_return` yang sudah
+berstatus `review` tetap tersimpan di perangkat; setelah server lama terpasang, kirim ulang manual
+lewat **Kirim Ulang**. Jangan bersihkan data aplikasi selama antrean masih aktif.

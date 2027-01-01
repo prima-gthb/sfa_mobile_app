@@ -123,7 +123,7 @@ class CanvassRepository {
         );
       }
       return CanvassInvoiceMutationResult(
-        status: opResult.status,
+        status: opResult.status == 'failed' ? 'review' : opResult.status,
         invoice: invoice,
         message: opResult.message,
       );

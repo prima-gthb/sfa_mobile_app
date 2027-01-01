@@ -431,14 +431,19 @@ class SyncRepository {
         if (serverOrder != null && serverOrder.name.isNotEmpty) {
           await _db.cacheOrders([serverOrder], owner: owner);
         }
-      } else if (_shouldMarkPaymentReview(entry, opResult)) {
+      } else if (_shouldMarkReview(entry, opResult)) {
+        final isRejectedNote =
+            entry.opType == 'canvass_invoice' ||
+            entry.opType == 'canvass_return';
         await _db.updateOutboxEntry(
           uuid,
           owner: owner,
           status: const Value('review'),
           lastError: Value(
             opResult.message ??
-                'Pembayaran melebihi sisa yang dapat dibayar. Perlu review.',
+                (isRejectedNote
+                    ? 'Nota canvass ditolak server. Perlu review supervisor.'
+                    : 'Pembayaran melebihi sisa yang dapat dibayar. Perlu review.'),
           ),
           nextAttemptAt: const Value(null),
         );
@@ -458,15 +463,19 @@ class SyncRepository {
     );
   }
 
-  bool _shouldMarkPaymentReview(
+  bool _shouldMarkReview(
     SyncOutboxEntry entry,
     SyncOperationResult result,
   ) {
-    if (entry.opType != 'payment_entry_draft' &&
-        entry.opType != 'canvass_payment') {
-      return false;
+    if (entry.opType == 'payment_entry_draft' ||
+        entry.opType == 'canvass_payment') {
+      return result.errorCode == 'payment_exceeds_available';
     }
-    return result.errorCode == 'payment_exceeds_available';
+    if (entry.opType == 'canvass_invoice' ||
+        entry.opType == 'canvass_return') {
+      return result.status == 'failed';
+    }
+    return false;
   }
 
   String? _extractServerName(SalesOrder? order, Map<String, dynamic>? data) =>

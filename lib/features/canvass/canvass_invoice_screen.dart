@@ -43,6 +43,7 @@ class _CanvassInvoiceScreenState extends ConsumerState<CanvassInvoiceScreen> {
   String _search = '';
   Outlet? _customer;
   final List<_CartLine> _lines = [];
+  String _paymentType = 'Credit';
   bool _submitting = false;
 
   @override
@@ -100,6 +101,7 @@ class _CanvassInvoiceScreenState extends ConsumerState<CanvassInvoiceScreen> {
       'uuid': const Uuid().v4(),
       'customer': _customer!.name,
       'session': sessionName,
+      'payment_type': _paymentType,
       'items': [
         for (final line in _lines)
           {
@@ -145,6 +147,18 @@ class _CanvassInvoiceScreenState extends ConsumerState<CanvassInvoiceScreen> {
             content: Text(
               outcome.message ??
                   'Invoice canvass tersimpan offline dan akan disinkronkan.',
+            ),
+          ),
+        );
+        context.pop(true);
+      } else if (outcome.isReview) {
+        ref.invalidate(canvassCurrentProvider);
+        ref.invalidate(canvassHistoryProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              outcome.message ??
+                  'Nota canvass ditolak server dan ditandai Perlu Review untuk supervisor.',
             ),
           ),
         );
@@ -255,6 +269,50 @@ class _CanvassInvoiceScreenState extends ConsumerState<CanvassInvoiceScreen> {
                     trailing: TextButton(
                       onPressed: () => setState(() => _customer = null),
                       child: const Text('Ubah'),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Jenis Pembayaran',
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(
+                              value: 'Credit',
+                              label: Text('Kredit'),
+                              icon: Icon(Icons.receipt_long_outlined),
+                            ),
+                            ButtonSegment(
+                              value: 'Cash',
+                              label: Text('Tunai'),
+                              icon: Icon(Icons.payments_outlined),
+                            ),
+                          ],
+                          selected: {_paymentType},
+                          onSelectionChanged: (selected) =>
+                              setState(() => _paymentType = selected.first),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _paymentType == 'Cash'
+                              ? 'Tunai wajib lunas dengan Payment Entry tunai submitted sebelum sesi ditutup.'
+                              : 'Kredit mengikuti limit piutang, jatuh tempo, dan deteksi pisah nota outlet.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
                 ),
