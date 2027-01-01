@@ -25,9 +25,12 @@ class _FakeSyncController extends SyncController {
     reviewCount: 0,
   );
 
+  String? lastReason;
+
   @override
-  Future<void> resolveConflict(String opUuid) async {
+  Future<void> resolveConflict(String opUuid, {String? reason}) async {
     resolveCalls++;
+    lastReason = reason;
   }
 }
 

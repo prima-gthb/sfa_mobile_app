@@ -8,6 +8,7 @@ import '../../core/db/app_database.dart';
 import '../../core/models/sales_order.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../sync/outbox_policy.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_error_text.dart';
 import 'order_providers.dart';
@@ -288,10 +289,213 @@ class _OutboxTile extends ConsumerWidget {
         return 'Retur Canvass ${payload['return_against'] ?? ''}';
       case 'canvass_payment':
         return 'Bayar Canvass ${payload['sales_invoice'] ?? ''}';
+      case queueActionOpType:
+        final action = payload['action'] == 'discard'
+            ? 'Buang'
+            : 'Gunakan Data Server';
+        return 'Aksi Antrean: $action ${payload['op_type'] ?? ''}';
     }
     final items = payload['items'];
     final count = items is List ? items.length : 0;
     return 'Draft Order ${payload['customer'] ?? ''} ($count item)';
+  }
+
+  Future<void> _runAction(
+    BuildContext context,
+    Future<void> Function() action,
+  ) async {
+    try {
+      await action();
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.toString())));
+    }
+  }
+
+  Future<void> _confirmUseServer(
+    BuildContext context,
+    SyncController controller,
+  ) async {
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Gunakan Data Server?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              isMoneyOutboxOpType(entry.opType)
+                  ? 'Perubahan lokal pada antrean ini akan dibuang dan '
+                        'diganti dengan data yang tersimpan di server. '
+                        'Salinan data lokal tetap dikirim ke server untuk audit. '
+                        'Tindakan ini tidak dapat dibatalkan.'
+                  : 'Perubahan lokal pada antrean ini akan dibuang dan '
+                        'diganti dengan data yang tersimpan di server. '
+                        'Tindakan ini tidak dapat dibatalkan.',
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('useServerReasonField'),
+              controller: reasonController,
+              decoration: const InputDecoration(
+                labelText: 'Alasan (opsional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            key: const Key('confirmUseServerDataButton'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Gunakan Data Server'),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonController.text.trim();
+    if (confirmed == true && context.mounted) {
+      await _runAction(
+        context,
+        () => controller.resolveConflict(
+          entry.opUuid,
+          reason: reason.isEmpty ? null : reason,
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmReview(
+    BuildContext context,
+    SyncController controller,
+  ) async {
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tandai Perlu Review?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Antrean ini tidak dikirim sampai ditinjau. Data lokal tetap disimpan di HP.',
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('reviewReasonField'),
+              controller: reasonController,
+              decoration: const InputDecoration(
+                labelText: 'Catatan (opsional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            key: const Key('confirmReviewButton'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Tandai'),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonController.text.trim();
+    if (confirmed == true && context.mounted) {
+      await _runAction(
+        context,
+        () => controller.markReview(
+          entry.opUuid,
+          reason: reason.isEmpty ? null : reason,
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmDiscard(
+    BuildContext context,
+    SyncController controller,
+  ) async {
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Buang draft order?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Data lokal draft order akan dihapus. Alasan pembuangan wajib diisi dan dicatat ke server.',
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('discardReasonField'),
+                controller: reasonController,
+                onChanged: (_) => setDialogState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Alasan pembuangan (wajib)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              key: const Key('confirmDiscardButton'),
+              onPressed: reasonController.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Buang'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final reason = reasonController.text.trim();
+    if (confirmed == true && context.mounted) {
+      await _runAction(
+        context,
+        () => controller.discardEntry(entry.opUuid, reason: reason),
+      );
+    }
+  }
+
+  Widget? _printAction(BuildContext context) {
+    if (entry.status == 'synced' ||
+        !offlinePrintableOutboxOpTypes.contains(entry.opType)) {
+      return null;
+    }
+    final isOrder = entry.opType == 'sales_order';
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton.icon(
+        key: Key('outboxPrint-${entry.opUuid}'),
+        onPressed: () => context.push(
+          isOrder
+              ? '/order-receipt/${Uri.encodeComponent(entry.opUuid)}?offline=1'
+              : '/offline-receipt/${Uri.encodeComponent(entry.opUuid)}',
+        ),
+        icon: const Icon(Icons.print_outlined, size: 18),
+        label: Text(
+          isOrder ? 'Cetak 58 mm (ESTIMASI)' : 'Cetak 58 mm (OFFLINE)',
+        ),
+      ),
+    );
   }
 
   @override
@@ -310,6 +514,10 @@ class _OutboxTile extends ConsumerWidget {
       'review' => 'Perlu Review',
       _ => 'Menunggu sinkron',
     };
+    final showUseServer =
+        entry.status == 'conflict' ||
+        (entry.conflictJson != null && entry.conflictJson!.isNotEmpty);
+    final printAction = _printAction(context);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -339,24 +547,18 @@ class _OutboxTile extends ConsumerWidget {
               [
                 'Percobaan: ${entry.attempts}',
                 if (entry.serverName != null)
-                  'Order server: ${entry.serverName}',
+                  entry.opType == 'sales_order'
+                      ? 'Order server: ${entry.serverName}'
+                      : 'Server: ${entry.serverName}',
                 if (entry.nextAttemptAt != null)
                   'Coba lagi: ${formatDateTime(entry.nextAttemptAt)}',
+                if (entry.opType == queueActionOpType &&
+                    (payload['reason'] ?? '').toString().trim().isNotEmpty)
+                  'Alasan: ${payload['reason']}',
               ].join(' • '),
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            if (entry.opType == 'sales_order' && entry.status != 'synced')
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  key: Key('outboxPrint-${entry.opUuid}'),
-                  onPressed: () => context.push(
-                    '/order-receipt/${Uri.encodeComponent(entry.opUuid)}?offline=1',
-                  ),
-                  icon: const Icon(Icons.print_outlined, size: 18),
-                  label: const Text('Cetak 58 mm (ESTIMASI)'),
-                ),
-              ),
+            ?printAction,
             if (entry.lastError != null && entry.lastError!.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
@@ -367,7 +569,8 @@ class _OutboxTile extends ConsumerWidget {
                 style: TextStyle(color: color, fontSize: 12),
               ),
               Theme(
-                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   childrenPadding: EdgeInsets.zero,
@@ -396,82 +599,41 @@ class _OutboxTile extends ConsumerWidget {
               spacing: 4,
               runSpacing: 4,
               children: [
-                if (entry.status == 'conflict') ...[
+                if (showUseServer)
                   FilledButton.tonal(
                     key: Key('useServerData-${entry.opUuid}'),
-                    onPressed: () async {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (dialogContext) => AlertDialog(
-                          title: const Text('Gunakan Data Server?'),
-                          content: const Text(
-                            'Perubahan lokal pada antrean ini akan dibuang dan '
-                            'diganti dengan data yang tersimpan di server. '
-                            'Tindakan ini tidak dapat dibatalkan.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(false),
-                              child: const Text('Batal'),
-                            ),
-                            FilledButton(
-                              key: const Key('confirmUseServerDataButton'),
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(true),
-                              child: const Text('Gunakan Data Server'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirmed == true && context.mounted) {
-                        await controller.resolveConflict(entry.opUuid);
-                      }
-                    },
+                    onPressed: () => _confirmUseServer(context, controller),
                     child: const Text('Gunakan Data Server'),
                   ),
-                  if (entry.serverName != null)
-                    OutlinedButton(
-                      onPressed: () => context.push(
-                        '/order/${Uri.encodeComponent(entry.serverName!)}',
-                      ),
-                      child: const Text('Lihat Order'),
+                if (showUseServer &&
+                    entry.serverName != null &&
+                    entry.opType == 'sales_order')
+                  OutlinedButton(
+                    onPressed: () => context.push(
+                      '/order/${Uri.encodeComponent(entry.serverName!)}',
                     ),
-                ] else ...[
-                  FilledButton.tonal(
-                    onPressed: () => controller.retryEntry(entry.opUuid),
-                    child: const Text('Kirim Ulang'),
+                    child: const Text('Lihat Order'),
                   ),
-                ],
-                TextButton(
-                  onPressed: () async {
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (dialogContext) => AlertDialog(
-                        title: const Text('Buang antrean ini?'),
-                        content: const Text(
-                          'Data lokal pada antrean akan dihapus. Order yang sudah ada di server tidak terpengaruh.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.of(dialogContext).pop(false),
-                            child: const Text('Batal'),
-                          ),
-                          FilledButton(
-                            onPressed: () =>
-                                Navigator.of(dialogContext).pop(true),
-                            child: const Text('Buang'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmed == true) {
-                      await controller.discardEntry(entry.opUuid);
-                    }
-                  },
-                  child: const Text('Buang'),
+                OutlinedButton(
+                  key: Key('retry-${entry.opUuid}'),
+                  onPressed: () => _runAction(
+                    context,
+                    () => controller.retryEntry(entry.opUuid),
+                  ),
+                  child: const Text('Kirim Ulang'),
                 ),
+                if (entry.status != 'review')
+                  OutlinedButton(
+                    key: Key('markReview-${entry.opUuid}'),
+                    onPressed: () => _confirmReview(context, controller),
+                    child: const Text('Perlu Review'),
+                  ),
+                if (canDiscardOutboxEntry(entry.opType))
+                  TextButton(
+                    key: Key('discard-${entry.opUuid}'),
+                    onPressed: () => _confirmDiscard(context, controller),
+                    child: const Text('Buang'),
+                  ),
               ],
             ),
           ],

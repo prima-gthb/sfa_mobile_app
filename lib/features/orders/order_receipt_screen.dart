@@ -76,6 +76,7 @@ class _OrderReceiptScreenState extends ConsumerState<OrderReceiptScreen> {
             order,
             companyName: profile?.company,
             isEstimate: estimate,
+            offlineUuid: estimate ? (order.customSfaUuid ?? order.name) : null,
           );
           return Column(
             children: [

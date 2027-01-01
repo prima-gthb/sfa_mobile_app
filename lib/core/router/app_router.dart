@@ -28,6 +28,7 @@ import '../../features/outlets/outlet_detail_screen.dart';
 import '../../core/printer/print_receipt_screen.dart';
 import '../../core/models/sales_order.dart';
 import '../../features/stock/stock_search_screen.dart';
+import '../../features/sync/offline_receipt_screen.dart';
 import '../../features/visits/checkin_screen.dart';
 import '../../features/visits/visit_detail_screen.dart';
 
@@ -81,6 +82,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/payment-receipt/:name',
         builder: (_, state) =>
             PaymentReceiptScreen(name: state.pathParameters['name']!),
+      ),
+      GoRoute(
+        path: '/offline-receipt/:name',
+        builder: (_, state) =>
+            OfflineReceiptScreen(opUuid: state.pathParameters['name']!),
       ),
       GoRoute(
         path: '/payment-draft',

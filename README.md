@@ -709,3 +709,35 @@ Validasi Tahap 6: `flutter analyze` bersih (0 issue); **136 test Flutter lulus**
 (`flutter test`). Detail server (metrik monitoring, Notification/Assignment Rule,
 Insights, Shift HRMS, API Expense Claim, `bench migrate`, rollback) ada di README
 backend `sfa_mobile` pada bagian “Pengerasan anti-fraud — Tahap 6”.
+
+## Tahap 1 (baru) — antrean transaksi aman
+
+Perubahan Flutter:
+
+- `features/sync/outbox_policy.dart`: daftar operasi lindung (`payment_entry_draft`,
+  `canvass_invoice`, `canvass_return`, `canvass_payment`, `attendance_checkin`,
+  `attendance_checkout`, `visit_checkin`, `visit_checkout`), operasi draft order yang boleh
+  dibuang (`sales_order`, `sales_order_update`), transaksi uang, dan operasi yang dapat dicetak offline.
+- `features/sync/sync_repository.dart`:
+  - `discardEntry` menolak operasi lindung (`StateError`) dan mewajibkan alasan untuk draft order;
+    sebelum menghapus entri lokal, membuat entri outbox `queue_action` (aksi `discard`, jenis
+    transaksi, UUID, nilai lokal, alasan, waktu, device) yang dikirim lewat `sync.push`.
+  - `resolveConflictWithServer` mencatat `queue_action` aksi `use_server` beserta salinan
+    `local_value` (dan `server_value`/`server_reference` bila ada) sebelum menandai entri synced;
+    untuk transaksi uang salinan lokal ini wajib sampai ke server.
+  - `markForReview` menandai entri berstatus `review` tanpa menghapus data; antrean tetap dihitung
+    aktif sehingga logout tetap ditolak.
+- `features/orders/orders_screen.dart`: tombol **Buang** hanya muncul untuk draft order dan
+  dialognya mewajibkan alasan; transaksi lindung hanya punya **Kirim Ulang**, **Perlu Review**,
+  dan **Gunakan Data Server** saat konflik; dialog Gunakan Data Server meminta alasan opsional dan
+  menjelaskan salinan lokal transaksi uang dikirim ke server; tombol cetak offline tersedia untuk
+  order, nota/retur canvass, dan bukti pembayaran.
+- `core/printer/receipt_data.dart`, `features/orders/order_receipt_screen.dart`,
+  `features/sync/offline_receipt_screen.dart`, `core/router/app_router.dart`: nota yang dicetak
+  offline mencantumkan baris `UUID: <uuid>` (route `/offline-receipt/:name`) sebagai nomor sementara
+  yang dapat dicocokkan dengan `custom_sfa_uuid` server.
+- Test: `test/stage1_queue_safety_test.dart` (7 test) mencakup penolakan buang semua transaksi lindung,
+  kewajiban alasan draft order + pengiriman log, salinan lokal `Gunakan Data Server` transaksi uang,
+  status review tetap aktif, UUID nota offline, UI tanpa tombol Buang untuk transaksi lindung, dan
+  dialog Buang draft order wajib alasan; test lama `sync_order_repository_test.dart` dan
+  `conflict_confirm_test.dart` disesuaikan.

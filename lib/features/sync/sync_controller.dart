@@ -201,13 +201,22 @@ class SyncController extends Notifier<SyncState> {
     await syncNow(pull: false);
   }
 
-  Future<void> discardEntry(String opUuid) async {
-    await ref.read(syncRepositoryProvider).discardEntry(opUuid);
+  Future<void> discardEntry(String opUuid, {String? reason}) async {
+    await ref.read(syncRepositoryProvider).discardEntry(opUuid, reason: reason);
     await notifyLocalChange();
   }
 
-  Future<void> resolveConflict(String opUuid) async {
-    await ref.read(syncRepositoryProvider).resolveConflictWithServer(opUuid);
+  Future<void> markReview(String opUuid, {String? reason}) async {
+    await ref
+        .read(syncRepositoryProvider)
+        .markForReview(opUuid, reason: reason);
+    await notifyLocalChange();
+  }
+
+  Future<void> resolveConflict(String opUuid, {String? reason}) async {
+    await ref
+        .read(syncRepositoryProvider)
+        .resolveConflictWithServer(opUuid, reason: reason);
     await notifyLocalChange();
   }
 }

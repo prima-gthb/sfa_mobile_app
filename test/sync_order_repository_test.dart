@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa_mobile/core/db/app_database.dart';
@@ -241,17 +243,50 @@ void main() {
     expect(entries.single.conflictJson, contains('SAL-ORD-0009'));
 
     await syncRepo.resolveConflictWithServer('uid-2');
-    final resolved = await db.getOutboxEntries(owner: testOwner);
-    expect(resolved.single.status, 'synced');
-    expect(resolved.single.conflictJson, isNull);
+    final resolvedEntries = await db.getOutboxEntries(owner: testOwner);
+    final resolved = resolvedEntries.firstWhere((e) => e.opUuid == 'uid-2');
+    expect(resolved.status, 'synced');
+    expect(resolved.conflictJson, isNull);
+    final useServerLog = resolvedEntries
+        .firstWhere(
+          (e) =>
+              e.opType == 'queue_action' &&
+              (jsonDecode(e.payloadJson) as Map)['action'] == 'use_server',
+        );
+    final useServerPayload =
+        jsonDecode(useServerLog.payloadJson) as Map<String, dynamic>;
+    expect(useServerPayload['action'], 'use_server');
+    expect(useServerPayload['op_type'], 'sales_order');
+    expect(useServerPayload['op_uuid'], 'uid-2');
+    expect(useServerPayload['reason'], 'Gunakan data server');
+    expect((useServerPayload['local_value'] as Map)['customer'], 'CUST-1');
+    expect(useServerPayload['server_reference'], 'SAL-ORD-0009');
+    expect(
+      (useServerPayload['server_value'] as Map)['order']['name'],
+      'SAL-ORD-0009',
+    );
 
     await syncRepo.enqueue(
       opType: 'sales_order',
       payload: _payload('uid-3'),
       opUuid: 'uid-3',
     );
-    await syncRepo.discardEntry('uid-3');
-    expect(await db.getOutboxEntries(owner: testOwner), hasLength(1));
+    await syncRepo.discardEntry('uid-3', reason: 'Salah input outlet');
+    final afterDiscard = await db.getOutboxEntries(owner: testOwner);
+    expect(afterDiscard.where((e) => e.opUuid == 'uid-3'), isEmpty);
+    final discardLog = afterDiscard.firstWhere(
+      (e) =>
+          e.opType == 'queue_action' &&
+          (jsonDecode(e.payloadJson) as Map)['action'] == 'discard',
+    );
+    final discardPayload =
+        jsonDecode(discardLog.payloadJson) as Map<String, dynamic>;
+    expect(discardPayload['action'], 'discard');
+    expect(discardPayload['op_type'], 'sales_order');
+    expect(discardPayload['op_uuid'], 'uid-3');
+    expect(discardPayload['reason'], 'Salah input outlet');
+    expect((discardPayload['local_value'] as Map)['customer'], 'CUST-1');
+    expect(afterDiscard, hasLength(3));
   });
 
   test('retry dengan backoff lalu failed setelah maxRetries', () async {

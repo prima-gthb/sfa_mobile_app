@@ -14,6 +14,7 @@ import '../../core/models/visit.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/sfa_api.dart';
 import '../../core/providers.dart';
+import 'outbox_policy.dart';
 
 class SyncPushReport {
   const SyncPushReport({
@@ -650,10 +651,75 @@ class SyncRepository {
     );
   }
 
-  Future<void> resolveConflictWithServer(String opUuid) async {
+  Map<String, dynamic> _decodePayload(String raw) {
+    if (raw.trim().isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      return {'value': decoded};
+    } catch (_) {
+      return {'raw': raw};
+    }
+  }
+
+  Future<void> _recordQueueAction({
+    required String action,
+    required SyncOutboxEntry entry,
+    String? reason,
+    bool includeServerValue = false,
+  }) async {
+    final owner = _requireOwner();
+    final actionUuid = const Uuid().v4();
+    final serverValue =
+        includeServerValue &&
+            entry.conflictJson != null &&
+            entry.conflictJson!.trim().isNotEmpty
+        ? _decodePayload(entry.conflictJson!)
+        : null;
+    final payload = <String, dynamic>{
+      'action_uuid': actionUuid,
+      'action': action,
+      'op_type': entry.opType,
+      'op_uuid': entry.opUuid,
+      'reason': ?reason,
+      'acted_at': DateTime.now().toIso8601String(),
+      'local_value': _decodePayload(entry.payloadJson),
+      'server_value': ?serverValue,
+      if (entry.serverName != null && entry.serverName!.isNotEmpty)
+        'server_reference': entry.serverName,
+    };
+    final inserted = await enqueue(
+      opType: queueActionOpType,
+      payload: payload,
+      opUuid: actionUuid,
+    );
+    if (!inserted) {
+      throw StateError('Gagal mencatat aksi antrean.');
+    }
+    await _db.updateOutboxEntry(
+      actionUuid,
+      owner: owner,
+      status: const Value('pending'),
+    );
+  }
+
+  Future<void> resolveConflictWithServer(
+    String opUuid, {
+    String? reason,
+  }) async {
     final owner = _requireOwner();
     final entries = await _db.getOutboxEntries(owner: owner);
     final entry = entries.where((e) => e.opUuid == opUuid).firstOrNull;
+    if (entry == null) {
+      throw StateError('Antrean tidak ditemukan.');
+    }
+    final trimmedReason = (reason ?? '').trim();
+    await _recordQueueAction(
+      action: 'use_server',
+      entry: entry,
+      reason: trimmedReason.isEmpty ? 'Gunakan data server' : trimmedReason,
+      includeServerValue: true,
+    );
     await _db.updateOutboxEntry(
       opUuid,
       owner: owner,
@@ -661,13 +727,13 @@ class SyncRepository {
       lastError: const Value(null),
       conflictJson: const Value(null),
       nextAttemptAt: const Value(null),
-      serverName: Value(entry?.serverName),
+      serverName: Value(entry.serverName),
     );
-    final serverName = entry?.serverName;
-    if (entry?.opType == 'visit_checkin' &&
+    final serverName = entry.serverName;
+    if (entry.opType == 'visit_checkin' &&
         serverName != null &&
         serverName.isNotEmpty) {
-      final localUuid = _payloadUuid(entry!.payloadJson) ?? entry.opUuid;
+      final localUuid = _payloadUuid(entry.payloadJson) ?? entry.opUuid;
       if (serverName != localUuid) {
         await _db.removeCachedVisit(localUuid, owner: owner);
         if (entry.opUuid != localUuid) {
@@ -681,8 +747,56 @@ class SyncRepository {
     }
   }
 
-  Future<void> discardEntry(String opUuid) =>
-      _db.deleteOutboxEntry(opUuid, owner: _requireOwner());
+  Future<void> discardEntry(String opUuid, {String? reason}) async {
+    final owner = _requireOwner();
+    final entries = await _db.getOutboxEntries(owner: owner);
+    final entry = entries.where((e) => e.opUuid == opUuid).firstOrNull;
+    if (entry == null) {
+      throw StateError('Antrean tidak ditemukan.');
+    }
+    if (!canDiscardOutboxEntry(entry.opType)) {
+      throw StateError(
+        'Antrean ${entry.opType} tidak boleh dibuang dari HP. '
+        'Gunakan Kirim Ulang atau Perlu Review.',
+      );
+    }
+    final trimmedReason = (reason ?? '').trim();
+    if (trimmedReason.isEmpty) {
+      throw ArgumentError('Alasan pembuangan wajib diisi.');
+    }
+    await _recordQueueAction(
+      action: 'discard',
+      entry: entry,
+      reason: trimmedReason,
+    );
+    await _db.deleteOutboxEntry(opUuid, owner: owner);
+  }
+
+  Future<void> markForReview(String opUuid, {String? reason}) async {
+    final owner = _requireOwner();
+    final entries = await _db.getOutboxEntries(owner: owner);
+    final entry = entries.where((e) => e.opUuid == opUuid).firstOrNull;
+    if (entry == null) {
+      throw StateError('Antrean tidak ditemukan.');
+    }
+    final trimmedReason = (reason ?? '').trim();
+    final message = trimmedReason.isNotEmpty
+        ? trimmedReason
+        : (entry.lastError ?? 'Ditandai perlu review.');
+    await _db.updateOutboxEntry(
+      opUuid,
+      owner: owner,
+      status: const Value('review'),
+      lastError: Value(message),
+      nextAttemptAt: const Value(null),
+    );
+  }
+
+  Future<SyncOutboxEntry?> entryByUuid(String opUuid) async {
+    final owner = _requireOwner();
+    final entries = await _db.getOutboxEntries(owner: owner);
+    return entries.where((e) => e.opUuid == opUuid).firstOrNull;
+  }
 
   Future<List<SyncOutboxEntry>> outboxEntries() =>
       _db.getOutboxEntries(owner: _requireOwner());

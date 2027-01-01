@@ -32,6 +32,7 @@ class ReceiptData {
     this.session,
     this.returnAgainst,
     this.receiptNo,
+    this.offlineUuid,
     required this.items,
     required this.total,
     required this.paid,
@@ -55,6 +56,7 @@ class ReceiptData {
   final String? session;
   final String? returnAgainst;
   final String? receiptNo;
+  final String? offlineUuid;
   final List<ReceiptItem> items;
   final double total;
   final double paid;
@@ -145,6 +147,7 @@ class ReceiptData {
     SalesOrder order, {
     String? companyName,
     bool isEstimate = false,
+    String? offlineUuid,
   }) {
     final items = order.items
         .map(
@@ -176,9 +179,121 @@ class ReceiptData {
         'BUKAN FAKTUR',
         if (isEstimate) 'ESTIMASI',
       ],
+      offlineUuid: offlineUuid,
       showPayment: false,
       totalNote: isEstimate && total <= 0 ? 'Total dihitung saat sinkron' : null,
       footer: isEstimate ? 'ESTIMASI - belum tersinkron' : 'Terima kasih',
+    );
+  }
+
+  factory ReceiptData.fromOfflineOutbox({
+    required String opType,
+    required String opUuid,
+    required Map<String, dynamic> payload,
+    String? companyName,
+  }) {
+    double asNum(Object? value) {
+      if (value is num) return value.toDouble();
+      return double.tryParse(value?.toString() ?? '') ?? 0;
+    }
+
+    String? asText(Object? value) {
+      final text = value?.toString().trim() ?? '';
+      return text.isEmpty ? null : text;
+    }
+
+    final createdRaw = payload['client_created_at']?.toString() ?? '';
+    final created = DateTime.tryParse(createdRaw) ?? DateTime.now();
+    final customer = asText(payload['customer']) ?? '-';
+    final session = asText(payload['session']);
+    if (opType == 'canvass_invoice' || opType == 'canvass_return') {
+      final rawItems = payload['items'];
+      final items = <ReceiptItem>[];
+      if (rawItems is List) {
+        for (final raw in rawItems) {
+          if (raw is! Map) continue;
+          final code = asText(raw['item_code']) ?? '';
+          if (code.isEmpty) continue;
+          items.add(
+            ReceiptItem(
+              name: asText(raw['item_name']) ?? code,
+              qty: asNum(raw['qty']),
+              uom: asText(raw['uom']),
+              rate: asNum(raw['rate']),
+              amount: 0,
+            ),
+          );
+        }
+      }
+      return ReceiptData(
+        title: opType == 'canvass_return'
+            ? 'NOTA RETUR (OFFLINE)'
+            : 'NOTA PENJUALAN (OFFLINE)',
+        invoiceName: opUuid,
+        offlineUuid: opUuid,
+        dateText: formatDate(created),
+        customerName: customer,
+        customerId: customer,
+        session: session,
+        returnAgainst: asText(payload['return_against']),
+        items: items,
+        total: 0,
+        paid: 0,
+        outstanding: 0,
+        companyName: companyName,
+        currency: 'IDR',
+        notices: const ['BUKAN FAKTUR', 'ESTIMASI OFFLINE'],
+        totalNote: 'Total dihitung saat sinkron',
+        showPayment: false,
+        footer: 'ESTIMASI OFFLINE - belum tersinkron',
+      );
+    }
+    if (opType == 'payment_entry_draft' || opType == 'canvass_payment') {
+      final amount = asNum(payload['amount']);
+      return ReceiptData(
+        title: 'BUKTI PEMBAYARAN (OFFLINE)',
+        invoiceName: opUuid,
+        offlineUuid: opUuid,
+        dateText: formatDate(created),
+        customerName: customer,
+        customerId: customer,
+        items: const [],
+        total: amount,
+        paid: amount,
+        outstanding: 0,
+        companyName: companyName,
+        currency: 'IDR',
+        notices: const ['PEMBAYARAN OFFLINE', 'ESTIMASI OFFLINE'],
+        showPayment: false,
+        totalLabel: 'Dibayar',
+        extraLines: [
+          if (asText(payload['mode_of_payment']) != null)
+            'Mode: ${asText(payload['mode_of_payment'])}',
+          if (asText(payload['reference_no']) != null)
+            'Ref: ${asText(payload['reference_no'])}',
+          if (asText(payload['sales_invoice']) != null)
+            'Faktur: ${asText(payload['sales_invoice'])}',
+          'Status: Menunggu sinkron',
+        ],
+        footer: 'ESTIMASI OFFLINE - belum tersinkron',
+      );
+    }
+    return ReceiptData(
+      title: 'BUKTI OFFLINE',
+      invoiceName: opUuid,
+      offlineUuid: opUuid,
+      dateText: formatDate(created),
+      customerName: customer,
+      customerId: customer,
+      items: const [],
+      total: 0,
+      paid: 0,
+      outstanding: 0,
+      companyName: companyName,
+      notices: const ['ESTIMASI OFFLINE'],
+      totalNote: 'Dokumen menunggu sinkronisasi',
+      showPayment: false,
+      footer: 'ESTIMASI OFFLINE - belum tersinkron',
     );
   }
 
@@ -193,6 +308,9 @@ class ReceiptData {
     }
     lines.add('-' * width);
     lines.addAll(_wrap('No: $invoiceName', width));
+    if (offlineUuid != null && offlineUuid!.isNotEmpty) {
+      lines.addAll(_wrap('UUID: $offlineUuid', width));
+    }
     if (receiptNo != null && receiptNo!.isNotEmpty) {
       lines.addAll(_wrap('No. Bukti: $receiptNo', width));
     }
