@@ -1077,7 +1077,20 @@ class AppDatabase extends _$AppDatabase {
             ))
             .getSingleOrNull();
     if (existing != null) return false;
-    final now = DateTime.now();
+    final latest =
+        await (select(syncOutboxEntries)
+              ..where(
+                (t) =>
+                    t.ownerServer.equals(owner.server) &
+                    t.ownerUser.equals(owner.user),
+              )
+              ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    var now = DateTime.now();
+    if (latest != null && !now.isAfter(latest.createdAt)) {
+      now = latest.createdAt.add(const Duration(microseconds: 1));
+    }
     await into(syncOutboxEntries).insert(
       SyncOutboxEntriesCompanion.insert(
         ownerServer: Value(owner.server),
@@ -1113,7 +1126,10 @@ class AppDatabase extends _$AppDatabase {
     if (statuses != null && statuses.isNotEmpty) {
       query.where((t) => t.status.isIn(statuses));
     }
-    query.orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
+    query.orderBy([
+      (t) => OrderingTerm.asc(t.createdAt),
+      (t) => OrderingTerm.asc(CustomExpression<int>('rowid')),
+    ]);
     return query.get();
   }
 
@@ -1130,7 +1146,10 @@ class AppDatabase extends _$AppDatabase {
             (t.nextAttemptAt.isNull() |
                 t.nextAttemptAt.isSmallerOrEqualValue(now)),
       )
-      ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
+      ..orderBy([
+        (t) => OrderingTerm.asc(t.createdAt),
+        (t) => OrderingTerm.asc(CustomExpression<int>('rowid')),
+      ]);
     return query.get();
   }
 

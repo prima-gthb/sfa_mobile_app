@@ -839,3 +839,46 @@ rollback) ada di README backend `sfa_mobile`.
 Rollback Flutter: revert perubahan Tahap 4. Entri `canvass_invoice`/`canvass_return` yang sudah
 berstatus `review` tetap tersimpan di perangkat; setelah server lama terpasang, kirim ulang manual
 lewat **Kirim Ulang**. Jangan bersihkan data aplikasi selama antrean masih aktif.
+
+## Tahap 5 (baru) — satu kunjungan aktif dan sinkron kunjungan kronologis
+
+Perubahan Flutter (server tetap penegak aturan; HP menampilkan dan menahan antrean tanpa menghapus):
+
+- `features/sync/sync_repository.dart`: `pushOutbox` tidak lagi mengirim semua check-in lebih dulu.
+  Antrean diproses kronologis per kunjungan:
+  1. `visit_checkin` dikirim sendiri lebih dulu, lalu UUID lokal dipetakan ke nama server
+     (`_buildVisitMapping`) dan referensi `store_visit`/`visit`/checkout pada antrean lain
+     di-remap (`_remapVisitReferences`);
+  2. order, nota, dan `visit_checkout` milik kunjungan yang sama dikirim berurutan setelah
+     check-in berhasil; baru setelah itu kunjungan berikutnya diproses;
+  3. bila satu kunjungan gagal/konflik/review atau masih terjadwal ulang, entri berikutnya
+     ditahan berstatus `pending` dengan `lastError` berawalan `Ditahan:` yang memuat alasan
+     server; antrean tidak dihapus dan otomatis lanjut setelah penghalang berhasil dikirim ulang.
+- `core/db/app_database.dart`: `enqueueOutbox` memakai waktu dibuat yang monoton terhadap entri
+  terakhir, dan query outbox mengurutkan `createdAt` lalu `rowid` sebagai pemecah seri agar urutan
+  kronologis offline terjaga meski resolusi waktu SQLite hanya per detik.
+- `features/visits/visit_providers.dart`: `activeVisitProvider` mengambil kunjungan berstatus
+  `Checked In` pertama dari daftar kunjungan (termasuk kunjungan lokal offline yang belum punya
+  nama server).
+- `features/home/home_shell.dart`: kartu **Kunjungan aktif** di beranda menampilkan nama outlet,
+  waktu check-in, dan status, beserta tombol **Check-out** menuju detail kunjungan
+  (`/visit/:name`).
+- `core/models/visit.dart` dan `features/visits/visit_detail_screen.dart`: memetakan dan
+  menampilkan informasi penutupan supervisor (`force_closed`, `force_close_reason`,
+  `force_closed_by`, `force_closed_at`) sebagai **Ditutup supervisor**.
+- `features/orders/orders_screen.dart`: entri outbox yang tertahan menampilkan status **Ditahan**
+  beserta pesan alasan dari server.
+- Test baru `test/stage5_visit_sync_test.dart` (3 test): urutan kirim dua kunjungan offline
+  (`visit_checkin` → `sales_order` + `visit_checkout` → kunjungan berikutnya) beserta pemetaan
+  UUID ke nama server; kegagalan satu kunjungan menahan seluruh antrean berikutnya dengan pesan
+  `Ditahan:` tanpa menghapus entri, lalu pulih otomatis setelah kirim ulang; widget beranda
+  menampilkan kartu kunjungan aktif dan tombol Check-out. Regresi `test/stage3_offline_test.dart`
+  (6 test) tetap lulus.
+
+Validasi Tahap 5: `flutter analyze` bersih (0 issue); **158 test Flutter lulus** (`flutter test`).
+Detail server (penguncian check-in aktif, API `force_close`, tombol Desk, `bench migrate`, dan
+rollback) ada di README backend `sfa_mobile`.
+
+Rollback Flutter: revert perubahan Tahap 5. Entri yang tertahan berstatus `pending` dengan
+`lastError` `Ditahan:` tetap aman di perangkat dan akan dicoba ulang saat sinkron berikutnya;
+jangan bersihkan data aplikasi selama antrean masih aktif.

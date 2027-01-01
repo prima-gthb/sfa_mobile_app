@@ -127,6 +127,7 @@ class HomeTab extends ConsumerWidget {
               ],
             ),
           ),
+          const _ActiveVisitCard(),
           const AttendanceActionPanel(),
           const _TodayRouteSection(),
           Padding(
@@ -141,6 +142,48 @@ class HomeTab extends ConsumerWidget {
           _HomeMenuGrid(profile: profile),
         ],
       ),
+    );
+  }
+}
+
+class _ActiveVisitCard extends ConsumerWidget {
+  const _ActiveVisitCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeAsync = ref.watch(activeVisitProvider);
+    return activeAsync.maybeWhen(
+      data: (visit) {
+        if (visit == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Card(
+            key: const Key('activeVisitCard'),
+            color: Colors.orange.shade50,
+            child: ListTile(
+              leading: const Icon(Icons.place, color: Colors.deepOrange),
+              title: Text(
+                'Kunjungan aktif: ${visit.customerName ?? visit.customer ?? visit.name}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                [
+                  'Check-in ${formatDateTime(visit.checkinTime)}',
+                  visit.status ?? 'Checked In',
+                ].join(' • '),
+              ),
+              trailing: FilledButton(
+                key: const Key('activeVisitCheckoutButton'),
+                onPressed: () => context.push(
+                  '/visit/${Uri.encodeComponent(visit.name)}',
+                ),
+                child: const Text('Check-out'),
+              ),
+            ),
+          ),
+        );
+      },
+      orElse: () => const SizedBox.shrink(),
     );
   }
 }

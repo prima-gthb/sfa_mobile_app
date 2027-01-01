@@ -29,6 +29,10 @@ class Visit {
     this.routePlan,
     this.routePlanStop,
     this.notes,
+    this.forceClosed = false,
+    this.forceCloseReason,
+    this.forceClosedBy,
+    this.forceClosedAt,
   });
 
   final String name;
@@ -58,6 +62,10 @@ class Visit {
   final String? routePlan;
   final String? routePlanStop;
   final String? notes;
+  final bool forceClosed;
+  final String? forceCloseReason;
+  final String? forceClosedBy;
+  final DateTime? forceClosedAt;
 
   bool get isCheckedIn => status == 'Checked In';
   bool get isCompleted => status == 'Completed';
@@ -93,6 +101,10 @@ class Visit {
         routePlan: asString(json['route_plan']),
         routePlanStop: asString(json['route_plan_stop']),
         notes: asString(json['notes']),
+        forceClosed: asBool(json['force_closed']),
+        forceCloseReason: asString(json['force_close_reason']),
+        forceClosedBy: asString(json['force_closed_by']),
+        forceClosedAt: asDateTime(json['force_closed_at']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -123,5 +135,9 @@ class Visit {
         'route_plan': routePlan,
         'route_plan_stop': routePlanStop,
         'notes': notes,
+        'force_closed': forceClosed ? 1 : 0,
+        'force_close_reason': forceCloseReason,
+        'force_closed_by': forceClosedBy,
+        'force_closed_at': forceClosedAt?.toIso8601String(),
       };
 }

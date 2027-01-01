@@ -16,3 +16,11 @@ final visitDetailProvider =
     FutureProvider.autoDispose.family<Visit, String>((ref, name) {
   return ref.watch(visitRepositoryProvider).detail(name);
 });
+
+final activeVisitProvider = FutureProvider.autoDispose<Visit?>((ref) async {
+  final result = await ref.watch(visitsProvider.future);
+  for (final visit in result.visits) {
+    if (visit.isCheckedIn) return visit;
+  }
+  return null;
+});

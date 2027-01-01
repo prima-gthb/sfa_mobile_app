@@ -505,18 +505,25 @@ class _OutboxTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final payload = _payload();
     final controller = ref.read(syncControllerProvider.notifier);
-    final color = switch (entry.status) {
-      'conflict' => Colors.deepOrange,
-      'failed' => Colors.red,
-      'review' => Colors.amber.shade800,
-      _ => Colors.blueGrey,
-    };
-    final statusLabel = switch (entry.status) {
-      'conflict' => 'Konflik',
-      'failed' => 'Gagal',
-      'review' => 'Perlu Review',
-      _ => 'Menunggu sinkron',
-    };
+    final isHeld =
+        entry.status == 'pending' &&
+        (entry.lastError?.startsWith('Ditahan:') ?? false);
+    final color = isHeld
+        ? Colors.deepOrange
+        : switch (entry.status) {
+            'conflict' => Colors.deepOrange,
+            'failed' => Colors.red,
+            'review' => Colors.amber.shade800,
+            _ => Colors.blueGrey,
+          };
+    final statusLabel = isHeld
+        ? 'Ditahan'
+        : switch (entry.status) {
+            'conflict' => 'Konflik',
+            'failed' => 'Gagal',
+            'review' => 'Perlu Review',
+            _ => 'Menunggu sinkron',
+          };
     final showUseServer =
         entry.status == 'conflict' ||
         (entry.conflictJson != null && entry.conflictJson!.isNotEmpty);

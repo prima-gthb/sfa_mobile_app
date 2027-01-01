@@ -425,6 +425,20 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                       ].join(' • '),
                     ),
                   ),
+                if (visit.forceClosed)
+                  ListTile(
+                    leading: const Icon(Icons.admin_panel_settings_outlined),
+                    title: const Text('Ditutup supervisor'),
+                    subtitle: Text(
+                      [
+                        if (visit.forceClosedAt != null)
+                          formatDateTime(visit.forceClosedAt),
+                        if (visit.forceCloseReason != null &&
+                            visit.forceCloseReason!.isNotEmpty)
+                          visit.forceCloseReason!,
+                      ].join(' • '),
+                    ),
+                  ),
                 if (visit.notes != null && visit.notes!.isNotEmpty)
                   ListTile(
                     leading: const Icon(Icons.notes),

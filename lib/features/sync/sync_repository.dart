@@ -179,11 +179,6 @@ class SyncRepository {
     String? appVersion,
   }) async {
     final owner = _requireOwner();
-    final due = await _db.getDueOutboxEntries(DateTime.now(), owner: owner);
-    if (due.isEmpty) return const SyncPushReport();
-
-    final visitEntries =
-        due.where((e) => e.opType == 'visit_checkin').toList();
     final results = <SyncOperationResult>[];
     var total = 0;
     var success = 0;
@@ -195,52 +190,62 @@ class SyncRepository {
     var serverResponded = false;
     final syncUuid = const Uuid().v4();
 
-    if (visitEntries.isNotEmpty) {
-      final outcome = await _pushBatch(
-        visitEntries,
-        owner: owner,
-        maxRetries: maxRetries,
-        syncUuid: syncUuid,
-      );
-      entriesProcessed += outcome.processed;
-      networkError ??= outcome.networkError;
-      if (outcome.apiFailure) {
-        for (final entry in due.where((e) => e.opType != 'visit_checkin')) {
-          await _markRetry(entry, maxRetries, outcome.networkError ?? 'Gagal sinkron.');
+    while (true) {
+      final now = DateTime.now();
+      final due = await _db.getDueOutboxEntries(now, owner: owner);
+      if (due.isEmpty) break;
+      final all = await _db.getOutboxEntries(owner: owner);
+      final indexByUuid = <String, int>{
+        for (var i = 0; i < all.length; i++) all[i].opUuid: i,
+      };
+
+      int? blockerIndex;
+      SyncOutboxEntry? blocker;
+      for (var i = 0; i < all.length; i++) {
+        final candidate = all[i];
+        if (candidate.status == 'synced') continue;
+        if (!_isVisitRelated(candidate)) continue;
+        final scheduledLater =
+            candidate.status == 'pending' &&
+            candidate.nextAttemptAt != null &&
+            candidate.nextAttemptAt!.isAfter(now);
+        if (candidate.status == 'failed' ||
+            candidate.status == 'conflict' ||
+            candidate.status == 'review' ||
+            scheduledLater) {
+          blockerIndex = i;
+          blocker = candidate;
+          break;
         }
-        return SyncPushReport(
-          networkError: outcome.networkError,
-          entriesProcessed: entriesProcessed,
-        );
       }
-      if (outcome.result != null) {
-        serverResponded = true;
-        final r = outcome.result!;
-        results.addAll(r.results);
-        total += r.total;
-        success += r.success;
-        exists += r.exists;
-        conflict += r.conflict;
-        failed += r.failed;
-      }
-      final mapping = await _buildVisitMapping(owner, visitEntries, outcome.result);
-      if (mapping.isNotEmpty) {
-        await _remapVisitReferences(owner, mapping);
-      }
-    }
 
-    final pendingVisitRefs = await _unresolvedVisitRefs(owner);
-    final remainingDue = await _db.getDueOutboxEntries(DateTime.now(), owner: owner);
-    final phaseTwo = <SyncOutboxEntry>[];
-    for (final entry in remainingDue) {
-      if (entry.opType == 'visit_checkin') continue;
-      if (_referencesLocalVisit(entry, pendingVisitRefs)) continue;
-      phaseTwo.add(entry);
-    }
+      final blockedAt = blockerIndex;
+      if (blockedAt != null && blocker != null) {
+        final firstIndex = indexByUuid[due.first.opUuid] ?? 0;
+        if (firstIndex > blockedAt) {
+          await _holdEntries(
+            owner,
+            due.where((e) => (indexByUuid[e.opUuid] ?? 0) > blockedAt),
+            _heldMessage(blocker, null),
+          );
+          break;
+        }
+      }
 
-    if (phaseTwo.isNotEmpty) {
+      final usableDue = blockedAt == null
+          ? due
+          : due
+                .where(
+                  (e) => (indexByUuid[e.opUuid] ?? 0) <= blockedAt,
+                )
+                .toList();
+      if (usableDue.isEmpty) break;
+      final head = usableDue.first;
+      final batch = _nextBatch(head, usableDue, indexByUuid, blockedAt);
+      if (batch.isEmpty) break;
+
       final outcome = await _pushBatch(
-        phaseTwo,
+        batch,
         owner: owner,
         maxRetries: maxRetries,
         syncUuid: syncUuid,
@@ -256,6 +261,66 @@ class SyncRepository {
         exists += r.exists;
         conflict += r.conflict;
         failed += r.failed;
+      }
+      if (outcome.apiFailure) break;
+
+      final resultMap = <String, SyncOperationResult>{
+        for (final row in outcome.result?.results ?? const <SyncOperationResult>[])
+          row.opUuid: row,
+      };
+
+      if (head.opType == 'visit_checkin') {
+        final headResult = resultMap[head.opUuid];
+        final ok = headResult != null && headResult.isSuccess;
+        if (!ok) {
+          final remaining = due
+              .where((e) => e.opUuid != head.opUuid)
+              .toList();
+          await _holdEntries(
+            owner,
+            remaining,
+            _heldMessage(
+              head,
+              headResult,
+              fallback: 'Kunjungan belum berhasil check-in.',
+            ),
+          );
+          break;
+        }
+        final mapping = await _buildVisitMapping(owner, batch, outcome.result);
+        if (mapping.isNotEmpty) {
+          await _remapVisitReferences(owner, mapping);
+        }
+        continue;
+      }
+
+      if (batch.any(_isVisitRelated)) {
+        SyncOutboxEntry? failedEntry;
+        SyncOperationResult? failedResult;
+        for (final entry in batch) {
+          final row = resultMap[entry.opUuid];
+          if (row == null || !row.isSuccess) {
+            failedEntry = entry;
+            failedResult = row;
+            break;
+          }
+        }
+        if (failedEntry != null) {
+          final batchIds = batch.map((e) => e.opUuid).toSet();
+          final remaining = due
+              .where((e) => !batchIds.contains(e.opUuid))
+              .toList();
+          await _holdEntries(
+            owner,
+            remaining,
+            _heldMessage(
+              failedEntry,
+              failedResult,
+              fallback: 'Kunjungan gagal sinkron.',
+            ),
+          );
+          break;
+        }
       }
     }
 
@@ -292,6 +357,104 @@ class SyncRepository {
       networkError: networkError,
       entriesProcessed: entriesProcessed,
     );
+  }
+
+  List<SyncOutboxEntry> _nextBatch(
+    SyncOutboxEntry head,
+    List<SyncOutboxEntry> due,
+    Map<String, int> indexByUuid,
+    int? blockerIndex,
+  ) {
+    final usable = due
+        .where(
+          (e) =>
+              blockerIndex == null || (indexByUuid[e.opUuid] ?? 0) <= blockerIndex,
+        )
+        .toList();
+    if (head.opType == 'visit_checkin') return [head];
+    if (_isVisitRelated(head)) {
+      final key = _visitKey(head);
+      final batch = <SyncOutboxEntry>[];
+      for (final entry in usable) {
+        if (entry.opUuid == head.opUuid) {
+          batch.add(entry);
+          continue;
+        }
+        if (entry.opType == 'visit_checkin') break;
+        if (_visitKey(entry) != key) break;
+        batch.add(entry);
+      }
+      return batch.isEmpty ? [head] : batch;
+    }
+    final batch = <SyncOutboxEntry>[];
+    for (final entry in usable) {
+      if (_isVisitRelated(entry)) break;
+      batch.add(entry);
+    }
+    return batch.isEmpty ? [head] : batch;
+  }
+
+  bool _isVisitRelated(SyncOutboxEntry entry) {
+    if (entry.opType == 'visit_checkin' ||
+        entry.opType == 'visit_checkout') {
+      return true;
+    }
+    return _visitKey(entry) != null;
+  }
+
+  String? _visitKey(SyncOutboxEntry entry) {
+    Map<String, dynamic> payload;
+    try {
+      payload = Map<String, dynamic>.from(jsonDecode(entry.payloadJson) as Map);
+    } catch (_) {
+      return null;
+    }
+    if (entry.opType == 'visit_checkin') {
+      final uuid = payload['uuid']?.toString();
+      return uuid == null || uuid.isEmpty ? entry.opUuid : uuid;
+    }
+    if (entry.opType == 'visit_checkout') {
+      final uuid = payload['uuid']?.toString();
+      if (uuid != null && uuid.isNotEmpty) return uuid;
+      final name = payload['name']?.toString();
+      if (name != null && name.isNotEmpty) return name;
+      return null;
+    }
+    for (final key in const ['store_visit', 'visit']) {
+      final value = payload[key]?.toString();
+      if (value != null && value.isNotEmpty) return value;
+    }
+    return null;
+  }
+
+  String _heldMessage(
+    SyncOutboxEntry blocker,
+    SyncOperationResult? result, {
+    String? fallback,
+  }) {
+    final reason = (result?.message ??
+            blocker.lastError ??
+            fallback ??
+            'menunggu diproses ulang.')
+        .trim();
+    final label = blocker.serverName ?? blocker.opUuid;
+    return 'Ditahan: ${blocker.opType} $label belum berhasil sinkron. $reason';
+  }
+
+  Future<void> _holdEntries(
+    OwnerScope owner,
+    Iterable<SyncOutboxEntry> entries,
+    String message,
+  ) async {
+    for (final entry in entries) {
+      if (entry.status != 'pending') continue;
+      if (entry.lastError == message) continue;
+      await _db.updateOutboxEntry(
+        entry.opUuid,
+        owner: owner,
+        lastError: Value(message),
+      );
+    }
   }
 
   Future<_PushBatchOutcome> _pushBatch(
@@ -568,48 +731,6 @@ class SyncRepository {
         payloadJson: Value(jsonEncode(payload)),
       );
     }
-  }
-
-  Future<Set<String>> _unresolvedVisitRefs(OwnerScope owner) async {
-    final refs = <String>{};
-    final entries = await _db.getOutboxEntries(
-      owner: owner,
-      statuses: const ['pending', 'failed', 'review', 'conflict'],
-    );
-    for (final entry in entries) {
-      if (entry.opType != 'visit_checkin') continue;
-      refs.add(entry.opUuid);
-      final uuid = _payloadUuid(entry.payloadJson);
-      if (uuid != null) refs.add(uuid);
-    }
-    final cachedVisits = await _db.getCachedVisits(owner: owner);
-    for (final visit in cachedVisits) {
-      if (visit.isLocal) refs.add(visit.name);
-    }
-    return refs;
-  }
-
-  bool _referencesLocalVisit(SyncOutboxEntry entry, Set<String> refs) {
-    if (refs.isEmpty) return false;
-    Map<String, dynamic> payload;
-    try {
-      payload = Map<String, dynamic>.from(jsonDecode(entry.payloadJson) as Map);
-    } catch (_) {
-      return false;
-    }
-    for (final key in const ['store_visit', 'visit']) {
-      final value = payload[key]?.toString();
-      if (value != null && refs.contains(value)) return true;
-    }
-    if (entry.opType == 'visit_checkout') {
-      final name = payload['name']?.toString();
-      final uuid = payload['uuid']?.toString();
-      if ((name != null && refs.contains(name)) ||
-          (uuid != null && refs.contains(uuid))) {
-        return true;
-      }
-    }
-    return false;
   }
 
   Future<void> _writeSyncLog(
