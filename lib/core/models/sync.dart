@@ -75,6 +75,7 @@ class SyncOperationResult {
     required this.status,
     this.data,
     this.message,
+    this.errorCode,
   });
 
   final String opUuid;
@@ -82,6 +83,7 @@ class SyncOperationResult {
   final String status;
   final Map<String, dynamic>? data;
   final String? message;
+  final String? errorCode;
 
   bool get isSuccess => status == 'success' || status == 'exists';
   bool get isConflict => status == 'conflict';
@@ -103,6 +105,7 @@ class SyncOperationResult {
       status: asString(json['status']) ?? 'failed',
       data: dataRaw is Map ? Map<String, dynamic>.from(dataRaw) : null,
       message: asString(json['message']),
+      errorCode: asString(json['error_code']),
     );
   }
 }

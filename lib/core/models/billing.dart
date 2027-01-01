@@ -11,6 +11,8 @@ class OutstandingInvoice {
     this.dueDate,
     this.grandTotal = 0,
     this.outstandingAmount = 0,
+    this.pendingConfirmationAmount = 0,
+    this.availableAmount = 0,
     this.currency,
     this.status,
     this.isReturn = false,
@@ -29,6 +31,8 @@ class OutstandingInvoice {
   final DateTime? dueDate;
   final double grandTotal;
   final double outstandingAmount;
+  final double pendingConfirmationAmount;
+  final double availableAmount;
   final String? currency;
   final String? status;
   final bool isReturn;
@@ -37,24 +41,37 @@ class OutstandingInvoice {
   final String? salesPerson;
   final String? storeVisit;
 
-  factory OutstandingInvoice.fromJson(Map<String, dynamic> json) => OutstandingInvoice(
-        name: asString(json['name']) ?? '',
-        customer: asString(json['customer']) ?? '',
-        customerName: asString(json['customer_name']),
-        company: asString(json['company']),
-        territory: asString(json['territory']),
-        postingDate: asDateTime(json['posting_date']),
-        dueDate: asDateTime(json['due_date']),
-        grandTotal: asDouble(json['grand_total']) ?? 0,
-        outstandingAmount: asDouble(json['outstanding_amount']) ?? 0,
-        currency: asString(json['currency']),
-        status: asString(json['status']),
-        isReturn: asBool(json['is_return']),
-        isOverdue: asBool(json['is_overdue']),
-        daysOverdue: asInt(json['days_overdue']) ?? 0,
-        salesPerson: asString(json['sales_person']),
-        storeVisit: asString(json['store_visit']),
-      );
+  double get availableToPay {
+    if (availableAmount > 0 || outstandingAmount <= 0) return availableAmount;
+    final computed = outstandingAmount - pendingConfirmationAmount;
+    return computed < 0 ? 0 : computed;
+  }
+
+  factory OutstandingInvoice.fromJson(Map<String, dynamic> json) {
+    final outstanding = asDouble(json['outstanding_amount']) ?? 0;
+    final pending = asDouble(json['pending_confirmation_amount']) ?? 0;
+    final availableRaw = asDouble(json['available_amount']);
+    return OutstandingInvoice(
+      name: asString(json['name']) ?? '',
+      customer: asString(json['customer']) ?? '',
+      customerName: asString(json['customer_name']),
+      company: asString(json['company']),
+      territory: asString(json['territory']),
+      postingDate: asDateTime(json['posting_date']),
+      dueDate: asDateTime(json['due_date']),
+      grandTotal: asDouble(json['grand_total']) ?? 0,
+      outstandingAmount: outstanding,
+      pendingConfirmationAmount: pending,
+      availableAmount: availableRaw ?? (outstanding - pending < 0 ? 0 : outstanding - pending),
+      currency: asString(json['currency']),
+      status: asString(json['status']),
+      isReturn: asBool(json['is_return']),
+      isOverdue: asBool(json['is_overdue']),
+      daysOverdue: asInt(json['days_overdue']) ?? 0,
+      salesPerson: asString(json['sales_person']),
+      storeVisit: asString(json['store_visit']),
+    );
+  }
 }
 
 class BillingSummary {

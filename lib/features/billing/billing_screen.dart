@@ -142,6 +142,8 @@ class _InvoiceCard extends StatelessWidget {
         'customer': invoice.customer,
         'name': invoice.customerName ?? invoice.customer,
         'amount': invoice.outstandingAmount.toStringAsFixed(2),
+        'available': invoice.availableToPay.toStringAsFixed(2),
+        'pending': invoice.pendingConfirmationAmount.toStringAsFixed(2),
         'due': invoice.dueDate?.toIso8601String().split('T').first ?? '',
       };
       context.push(
@@ -216,6 +218,17 @@ class _InvoiceCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (invoice.pendingConfirmationAmount > 0.01) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Menunggu konfirmasi ${formatMoney(invoice.pendingConfirmationAmount, currency: invoice.currency)}'
+                  ' • Sisa dapat dibayar ${formatMoney(invoice.availableToPay, currency: invoice.currency)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.orange.shade800,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ],
           ),
         ),

@@ -99,11 +99,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) {
           final query = state.uri.queryParameters;
           final dueRaw = query['due'] ?? '';
+          final availableRaw = query['available'];
           return PaymentDraftScreen(
             invoice: query['invoice']!,
             customer: query['customer']!,
             customerName: query['name'],
             outstanding: double.tryParse(query['amount'] ?? '') ?? 0,
+            available: availableRaw == null ? null : double.tryParse(availableRaw),
+            pendingConfirmation: double.tryParse(query['pending'] ?? '') ?? 0,
             dueDate: dueRaw.isEmpty ? null : DateTime.tryParse(dueRaw),
             storeVisit: query['visit'],
           );

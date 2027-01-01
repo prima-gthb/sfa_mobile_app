@@ -18,6 +18,7 @@ class PaymentMutationOutcome {
   bool get isConflict => status == 'conflict';
   bool get isPending => status == 'pending';
   bool get isFailed => status == 'failed';
+  bool get isReview => status == 'review';
 }
 
 class BillingRepository {
@@ -104,7 +105,9 @@ class BillingRepository {
           );
         }
         return PaymentMutationOutcome(
-          status: opResult.status,
+          status: opResult.errorCode == 'payment_exceeds_available'
+              ? 'review'
+              : opResult.status,
           payment: payment,
           message: opResult.message,
         );

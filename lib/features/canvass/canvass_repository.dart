@@ -170,7 +170,9 @@ class CanvassRepository {
           );
         }
         return CanvassPaymentMutationResult(
-          status: opResult.status,
+          status: opResult.errorCode == 'payment_exceeds_available'
+              ? 'review'
+              : opResult.status,
           payment: payment,
           message: opResult.message,
         );

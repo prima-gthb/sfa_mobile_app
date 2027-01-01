@@ -765,3 +765,42 @@ Perubahan Flutter (server tetap sumber perhitungan pajak; HP tidak mengirim nila
 
 Validasi Tahap 2: `flutter analyze` bersih; **148 test Flutter lulus** (`flutter test`).
 Detail server, migrate, dan rollback ada di README backend `sfa_mobile`.
+
+## Tahap 3 (baru) — kontrol tagihan di HP dan status Perlu Review
+
+Perubahan Flutter (server tetap penentu batas pembayaran; HP hanya menampilkan dan mencegah input
+jelas melebihi sisa):
+
+- `core/models/billing.dart` dan `core/models/canvass.dart`: `OutstandingInvoice` dan
+  `CanvassInvoice` menambahkan `pending_confirmation_amount` dan `available_amount`; getter
+  `availableToPay` memakai `available_amount` server atau fallback outstanding bila field belum
+  ada.
+- `core/models/sync.dart`: `SyncOperationResult` membaca `error_code` dari hasil `sync.push`.
+- `features/sync/sync_repository.dart`: kegagalan push `payment_entry_draft` atau
+  `canvass_payment` dengan `error_code = payment_exceeds_available` ditandai status `review`
+  (Perlu Review) dengan pesan server, tanpa menghapus entri dan tanpa retry otomatis.
+- `features/billing/billing_repository.dart` dan `features/canvass/canvass_repository.dart`:
+  hasil operasi `review` dipetakan ke outcome review agar layar memberi pesan dan kembali ke
+  daftar tanpa menghapus antrean.
+- `features/billing/billing_screen.dart`: kartu faktur menampilkan
+  `Menunggu konfirmasi <nominal> • Sisa dapat dibayar <nominal>` bila ada pending, dan membawa
+  nilai tersebut ke layar draft pembayaran lewat query.
+- `features/billing/payment_draft_screen.dart` dan `core/router/app_router.dart`: nominal default
+  memakai sisa dapat dibayar, validasi menolak nominal di atas sisa, dan layar menampilkan
+  outstanding/pending/sisa; pesan status review ditampilkan.
+- `features/canvass/canvass_payment_screen.dart`: default dan validasi memakai
+  `invoice.availableToPay`, menampilkan outstanding, menunggu konfirmasi, dan sisa; status review
+  ditampilkan tanpa menghapus transaksi.
+- Test baru `test/stage3_payment_limits_test.dart` (4 test): pemetaan pending/available dan
+  fallback model; kegagalan sync `payment_exceeds_available` untuk payment draft dan canvass
+  payment menandai outbox `review` tanpa menghapus payload; repository memetakan hasil push gagal
+  ke outcome review dengan outbox tetap 1; widget `PaymentDraftScreen` menampilkan pending dan
+  sisa serta memvalidasi input.
+
+Validasi Tahap 3: `flutter analyze` bersih (0 issue); **152 test Flutter lulus** (`flutter test`).
+Detail server, custom field, laporan setoran, `bench migrate`, dan rollback ada di README backend
+`sfa_mobile`.
+
+Rollback Flutter: revert perubahan Tahap 3. Antrean lokal berstatus `review` tetap tersimpan;
+setelah server lama terpasang, entri dapat dikirim ulang manual lewat **Kirim Ulang**. Jangan
+membersihkan data aplikasi sebelum antrean dipastikan kosong.

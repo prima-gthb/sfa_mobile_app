@@ -247,6 +247,8 @@ class CanvassInvoice {
     this.grandTotal = 0,
     this.roundedTotal,
     this.outstandingAmount = 0,
+    this.pendingConfirmationAmount = 0,
+    this.availableAmount = 0,
     this.paidAmount = 0,
     this.updateStock = false,
     this.setWarehouse,
@@ -275,6 +277,8 @@ class CanvassInvoice {
   final double grandTotal;
   final double? roundedTotal;
   final double outstandingAmount;
+  final double pendingConfirmationAmount;
+  final double availableAmount;
   final double paidAmount;
   final bool updateStock;
   final String? setWarehouse;
@@ -293,36 +297,49 @@ class CanvassInvoice {
       workflowState != null &&
       workflowState != 'Ditolak';
 
-  factory CanvassInvoice.fromJson(Map<String, dynamic> json) => CanvassInvoice(
-        name: asString(json['name']) ?? '',
-        uuid: asString(json['custom_sfa_uuid']),
-        customer: asString(json['customer']),
-        customerName: asString(json['customer_name']),
-        postingDate: asDateTime(json['posting_date']),
-        dueDate: asDateTime(json['due_date']),
-        status: asString(json['status']),
-        workflowState: asString(json['workflow_state']),
-        docstatus: asInt(json['docstatus']) ?? 0,
-        isReturn: asBool(json['is_return']),
-        returnAgainst: asString(json['return_against']),
-        currency: asString(json['currency']),
-        netTotal: asDouble(json['net_total']) ?? 0,
-        totalTaxesAndCharges: asDouble(json['total_taxes_and_charges']) ?? 0,
-        grandTotal: asDouble(json['grand_total']) ?? 0,
-        roundedTotal: asDouble(json['rounded_total']),
-        outstandingAmount: asDouble(json['outstanding_amount']) ?? 0,
-        paidAmount: asDouble(json['paid_amount']) ?? 0,
-        updateStock: asBool(json['update_stock']),
-        setWarehouse: asString(json['set_warehouse']),
-        session: asString(json['custom_sfa_canvass_session']),
-        salesPerson: asString(json['sales_person'] ?? json['custom_sfa_sales_person']),
-        storeVisit: asString(json['custom_sfa_store_visit']),
-        creation: asDateTime(json['creation']),
-        items: asList(json['items']).map((e) => CanvassInvoiceItem.fromJson(asMap(e))).toList(),
-        payments: asList(json['payments'])
-            .map((e) => CanvassPaymentBrief.fromJson(asMap(e)))
-            .toList(),
-      );
+  double get availableToPay {
+    if (availableAmount > 0 || outstandingAmount <= 0) return availableAmount;
+    final computed = outstandingAmount - pendingConfirmationAmount;
+    return computed < 0 ? 0 : computed;
+  }
+
+  factory CanvassInvoice.fromJson(Map<String, dynamic> json) {
+    final outstanding = asDouble(json['outstanding_amount']) ?? 0;
+    final pending = asDouble(json['pending_confirmation_amount']) ?? 0;
+    final availableRaw = asDouble(json['available_amount']);
+    return CanvassInvoice(
+      name: asString(json['name']) ?? '',
+      uuid: asString(json['custom_sfa_uuid']),
+      customer: asString(json['customer']),
+      customerName: asString(json['customer_name']),
+      postingDate: asDateTime(json['posting_date']),
+      dueDate: asDateTime(json['due_date']),
+      status: asString(json['status']),
+      workflowState: asString(json['workflow_state']),
+      docstatus: asInt(json['docstatus']) ?? 0,
+      isReturn: asBool(json['is_return']),
+      returnAgainst: asString(json['return_against']),
+      currency: asString(json['currency']),
+      netTotal: asDouble(json['net_total']) ?? 0,
+      totalTaxesAndCharges: asDouble(json['total_taxes_and_charges']) ?? 0,
+      grandTotal: asDouble(json['grand_total']) ?? 0,
+      roundedTotal: asDouble(json['rounded_total']),
+      outstandingAmount: outstanding,
+      pendingConfirmationAmount: pending,
+      availableAmount: availableRaw ?? (outstanding - pending < 0 ? 0 : outstanding - pending),
+      paidAmount: asDouble(json['paid_amount']) ?? 0,
+      updateStock: asBool(json['update_stock']),
+      setWarehouse: asString(json['set_warehouse']),
+      session: asString(json['custom_sfa_canvass_session']),
+      salesPerson: asString(json['sales_person'] ?? json['custom_sfa_sales_person']),
+      storeVisit: asString(json['custom_sfa_store_visit']),
+      creation: asDateTime(json['creation']),
+      items: asList(json['items']).map((e) => CanvassInvoiceItem.fromJson(asMap(e))).toList(),
+      payments: asList(json['payments'])
+          .map((e) => CanvassPaymentBrief.fromJson(asMap(e)))
+          .toList(),
+    );
+  }
 }
 
 class CanvassSession {
@@ -487,6 +504,7 @@ class CanvassPaymentMutationResult {
 
   bool get isSuccess => status == 'success' || status == 'exists';
   bool get isConflict => status == 'conflict' || conflict;
+  bool get isReview => status == 'review';
 }
 
 class CanvassSessionMutationResult {

@@ -37,7 +37,7 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
   void _selectInvoice(CanvassInvoice invoice) {
     setState(() {
       _invoiceName = invoice.name;
-      _amountController.text = formatRupiahInput(invoice.outstandingAmount);
+      _amountController.text = formatRupiahInput(invoice.availableToPay);
     });
   }
 
@@ -48,8 +48,11 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
       _show('Jumlah pembayaran tidak valid.');
       return;
     }
-    if (amount > invoice.outstandingAmount + 0.01) {
-      _show('Jumlah melebihi outstanding faktur.');
+    if (amount > invoice.availableToPay + 0.01) {
+      _show(
+        'Jumlah melebihi sisa yang dapat dibayar '
+        '(${formatMoney(invoice.availableToPay, currency: 'IDR')}).',
+      );
       return;
     }
     final mode = _mode;
@@ -114,6 +117,14 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
         _show(
           outcome.message ??
               'Pembayaran tersimpan offline. Bukti bernomor tersedia setelah sinkron.',
+        );
+        context.pop(true);
+      } else if (outcome.isReview) {
+        ref.invalidate(canvassCurrentProvider);
+        ref.invalidate(canvassSessionDetailProvider(session.name));
+        _show(
+          outcome.message ??
+              'Pembayaran melebihi sisa yang dapat dibayar dan ditandai Perlu Review.',
         );
         context.pop(true);
       } else {
@@ -208,6 +219,16 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
                         },
                       ),
                       const SizedBox(height: 12),
+                      if (selected != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Outstanding ${formatMoney(selected.outstandingAmount, currency: 'IDR')}'
+                            ' • Menunggu konfirmasi ${formatMoney(selected.pendingConfirmationAmount, currency: 'IDR')}'
+                            ' • Sisa dapat dibayar ${formatMoney(selected.availableToPay, currency: 'IDR')}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
                       RupiahField(
                         controller: _amountController,
                         label: 'Jumlah Pembayaran',

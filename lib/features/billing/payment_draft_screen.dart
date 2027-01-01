@@ -18,6 +18,8 @@ class PaymentDraftScreen extends ConsumerStatefulWidget {
     required this.customer,
     this.customerName,
     this.outstanding = 0,
+    this.available,
+    this.pendingConfirmation = 0,
     this.dueDate,
     this.storeVisit,
   });
@@ -26,8 +28,17 @@ class PaymentDraftScreen extends ConsumerStatefulWidget {
   final String customer;
   final String? customerName;
   final double outstanding;
+  final double? available;
+  final double pendingConfirmation;
   final DateTime? dueDate;
   final String? storeVisit;
+
+  double get availableToPay {
+    final value = available;
+    if (value != null) return value < 0 ? 0 : value;
+    final computed = outstanding - pendingConfirmation;
+    return computed < 0 ? 0 : computed;
+  }
 
   @override
   ConsumerState<PaymentDraftScreen> createState() => _PaymentDraftScreenState();
@@ -45,7 +56,7 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
   @override
   void initState() {
     super.initState();
-    _amountController.text = formatRupiahInput(widget.outstanding);
+    _amountController.text = formatRupiahInput(widget.availableToPay);
   }
 
   @override
@@ -76,8 +87,11 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
       _show('Jumlah pembayaran harus lebih dari 0.');
       return;
     }
-    if (widget.outstanding > 0 && amount > widget.outstanding + 0.01) {
-      _show('Jumlah pembayaran melebihi outstanding faktur.');
+    if (widget.outstanding > 0 && amount > widget.availableToPay + 0.01) {
+      _show(
+        'Jumlah melebihi sisa yang dapat dibayar '
+        '(${formatMoney(widget.availableToPay, currency: 'IDR')}).',
+      );
       return;
     }
     if (_mode == null || _mode!.isEmpty) {
@@ -143,6 +157,12 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
               'Draft pembayaran tersimpan offline dan menunggu sinkronisasi.',
         );
         Navigator.of(context).pop(true);
+      } else if (outcome.isReview) {
+        _show(
+          outcome.message ??
+              'Pembayaran melebihi sisa yang dapat dibayar dan ditandai Perlu Review.',
+        );
+        Navigator.of(context).pop(true);
       } else {
         _show(outcome.message ?? 'Gagal menyimpan draft pembayaran.');
       }
@@ -195,6 +215,15 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
                       const SizedBox(height: 4),
                       Text(
                         'Outstanding: ${formatMoney(widget.outstanding, currency: 'IDR')}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      if (widget.pendingConfirmation > 0.01)
+                        Text(
+                          'Menunggu konfirmasi: ${formatMoney(widget.pendingConfirmation, currency: 'IDR')}',
+                          style: const TextStyle(color: Colors.orange),
+                        ),
+                      Text(
+                        'Sisa dapat dibayar: ${formatMoney(widget.availableToPay, currency: 'IDR')}',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ],

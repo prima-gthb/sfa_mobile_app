@@ -431,6 +431,17 @@ class SyncRepository {
         if (serverOrder != null && serverOrder.name.isNotEmpty) {
           await _db.cacheOrders([serverOrder], owner: owner);
         }
+      } else if (_shouldMarkPaymentReview(entry, opResult)) {
+        await _db.updateOutboxEntry(
+          uuid,
+          owner: owner,
+          status: const Value('review'),
+          lastError: Value(
+            opResult.message ??
+                'Pembayaran melebihi sisa yang dapat dibayar. Perlu review.',
+          ),
+          nextAttemptAt: const Value(null),
+        );
       } else {
         await _markRetry(
           entry,
@@ -445,6 +456,17 @@ class SyncRepository {
       networkError: networkError,
       processed: entriesByUuid.length,
     );
+  }
+
+  bool _shouldMarkPaymentReview(
+    SyncOutboxEntry entry,
+    SyncOperationResult result,
+  ) {
+    if (entry.opType != 'payment_entry_draft' &&
+        entry.opType != 'canvass_payment') {
+      return false;
+    }
+    return result.errorCode == 'payment_exceeds_available';
   }
 
   String? _extractServerName(SalesOrder? order, Map<String, dynamic>? data) =>
