@@ -131,6 +131,8 @@ class PaymentMode {
   final String? defaultAccount;
   final bool configured;
 
+  bool get isCash => (type ?? '').toLowerCase() == 'cash';
+
   factory PaymentMode.fromJson(Map<String, dynamic> json) => PaymentMode(
         modeOfPayment: asString(json['mode_of_payment']) ?? '',
         type: asString(json['type']),

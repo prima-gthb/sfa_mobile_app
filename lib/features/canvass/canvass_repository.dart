@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../core/models/billing.dart';
 import '../../core/models/canvass.dart';
 import '../../core/network/api_exception.dart';
@@ -140,48 +142,94 @@ class CanvassRepository {
     int maxRetries = 5,
     String? deviceId,
     String? appVersion,
+    Uint8List? photoBytes,
+    String? attachmentName,
   }) async {
+    final uuid = (payload['uuid'] ?? '').toString();
+    if (uuid.isEmpty) {
+      throw ArgumentError('uuid wajib diisi untuk pembayaran canvass.');
+    }
+    final basePayload = Map<String, dynamic>.from(payload);
+    String? proofUrl;
+    if (photoBytes != null && photoBytes.isNotEmpty) {
+      try {
+        proofUrl = await _api.uploadPrivateFile(
+          photoBytes,
+          filename: attachmentName ?? 'transfer_proof_$uuid.jpg',
+        );
+      } on ApiException catch (e) {
+        if (!e.isNetwork) rethrow;
+        return _enqueueAndPush(
+          basePayload,
+          uuid,
+          maxRetries: maxRetries,
+          deviceId: deviceId,
+          appVersion: appVersion,
+          photoBytes: photoBytes,
+          attachmentName: attachmentName,
+        );
+      }
+    }
+    final sendPayload = proofUrl == null
+        ? basePayload
+        : {...basePayload, 'transfer_proof': proofUrl};
     try {
-      return await _api.canvassCreatePayment(payload);
+      return await _api.canvassCreatePayment(sendPayload);
     } on ApiException catch (e) {
       if (!e.isNetwork) rethrow;
-      final uuid = (payload['uuid'] ?? '').toString();
-      if (uuid.isEmpty) {
-        throw ArgumentError('uuid wajib diisi untuk pembayaran canvass.');
-      }
-      await _syncRepository.enqueue(
-        opType: 'canvass_payment',
-        payload: payload,
-        opUuid: uuid,
-      );
-      final report = await _syncRepository.pushOutbox(
+      return _enqueueAndPush(
+        sendPayload,
+        uuid,
         maxRetries: maxRetries,
         deviceId: deviceId,
         appVersion: appVersion,
       );
-      final opResult = report.result?.results
-          .where((row) => row.opUuid == uuid)
-          .firstOrNull;
-      if (opResult != null) {
-        PaymentEntryDraft? payment;
-        if (opResult.data?['payment'] is Map) {
-          payment = PaymentEntryDraft.fromJson(
-            Map<String, dynamic>.from(opResult.data!['payment'] as Map),
-          );
-        }
-        return CanvassPaymentMutationResult(
-          status: opResult.errorCode == 'payment_exceeds_available'
-              ? 'review'
-              : opResult.status,
-          payment: payment,
-          message: opResult.message,
+    }
+  }
+
+  Future<CanvassPaymentMutationResult> _enqueueAndPush(
+    Map<String, dynamic> payload,
+    String uuid, {
+    required int maxRetries,
+    String? deviceId,
+    String? appVersion,
+    Uint8List? photoBytes,
+    String? attachmentName,
+  }) async {
+    await _syncRepository.enqueue(
+      opType: 'canvass_payment',
+      payload: payload,
+      opUuid: uuid,
+      photoBytes: photoBytes,
+      attachmentName: attachmentName,
+    );
+    final report = await _syncRepository.pushOutbox(
+      maxRetries: maxRetries,
+      deviceId: deviceId,
+      appVersion: appVersion,
+    );
+    final opResult = report.result?.results
+        .where((row) => row.opUuid == uuid)
+        .firstOrNull;
+    if (opResult != null) {
+      PaymentEntryDraft? payment;
+      if (opResult.data?['payment'] is Map) {
+        payment = PaymentEntryDraft.fromJson(
+          Map<String, dynamic>.from(opResult.data!['payment'] as Map),
         );
       }
       return CanvassPaymentMutationResult(
-        status: 'pending',
-        message: report.networkError ??
-            'Pembayaran canvass tersimpan offline dan akan disinkronkan.',
+        status: opResult.errorCode == 'payment_exceeds_available'
+            ? 'review'
+            : opResult.status,
+        payment: payment,
+        message: opResult.message,
       );
     }
+    return CanvassPaymentMutationResult(
+      status: 'pending',
+      message: report.networkError ??
+          'Pembayaran canvass tersimpan offline dan akan disinkronkan.',
+    );
   }
 }

@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/config_providers.dart';
+import '../../core/models/billing.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/format.dart';
@@ -11,6 +14,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/form_controls.dart';
 import '../sync/sync_controller.dart';
 import 'billing_providers.dart';
+import 'transfer_proof_field.dart';
 
 class PaymentDraftScreen extends ConsumerStatefulWidget {
   const PaymentDraftScreen({
@@ -51,8 +55,16 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
   final _referenceController = TextEditingController();
   final _remarksController = TextEditingController();
   String? _mode;
+  Uint8List? _proofBytes;
   DateTime? _referenceDate;
   bool _submitting = false;
+
+  bool _requiresTransferProof(List<PaymentMode> modes, String? selected) {
+    if (selected == null || selected.isEmpty) return false;
+    final mode = modes.where((m) => m.modeOfPayment == selected).firstOrNull;
+    if (mode == null) return true;
+    return !mode.isCash;
+  }
 
   @override
   void initState() {
@@ -95,8 +107,17 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
       );
       return;
     }
-    if (_mode == null || _mode!.isEmpty) {
+    final modes =
+        ref.read(paymentModesProvider).asData?.value ?? const <PaymentMode>[];
+    final selectedMode = _mode ??
+        (modes.isNotEmpty ? modes.first.modeOfPayment : null);
+    if (selectedMode == null || selectedMode.isEmpty) {
       _show('Pilih mode pembayaran.');
+      return;
+    }
+    final needsProof = _requiresTransferProof(modes, selectedMode);
+    if (needsProof && _proofBytes == null) {
+      _show('Foto bukti transfer wajib diambil.');
       return;
     }
     final confirmed = await showConfirmationDialog(
@@ -114,7 +135,7 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
       'customer': widget.customer,
       'sales_invoice': widget.invoice,
       'amount': amount,
-      'mode_of_payment': _mode,
+      'mode_of_payment': selectedMode,
       'reference_no': _referenceController.text.trim().isEmpty
           ? null
           : _referenceController.text.trim(),
@@ -135,6 +156,8 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
             payload,
             maxRetries: config.maxSyncRetries,
             deviceId: deviceId,
+            photoBytes: needsProof ? _proofBytes : null,
+            attachmentName: 'transfer_proof_$_uuid.jpg',
           );
       await ref.read(syncControllerProvider.notifier).notifyLocalChange();
       if (!mounted) return;
@@ -194,6 +217,7 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
         ),
         data: (modes) {
           final selectedMode = _mode ?? (modes.isNotEmpty ? modes.first.modeOfPayment : null);
+          final needsProof = _requiresTransferProof(modes, selectedMode);
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -240,6 +264,7 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
                 initialValue: modes.any((m) => m.modeOfPayment == selectedMode)
                     ? selectedMode
                     : null,
+                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Mode Pembayaran',
                   border: OutlineInputBorder(),
@@ -252,11 +277,19 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
                         mode.type == null
                             ? mode.modeOfPayment
                             : '${mode.modeOfPayment} (${mode.type})',
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                 ],
                 onChanged: (value) => setState(() => _mode = value),
               ),
+              if (needsProof) ...[
+                const SizedBox(height: 12),
+                TransferProofField(
+                  photo: _proofBytes,
+                  onChanged: (value) => setState(() => _proofBytes = value),
+                ),
+              ],
               const SizedBox(height: 12),
               TextField(
                 controller: _referenceController,

@@ -975,3 +975,57 @@ Validasi: `flutter analyze` bersih (0 issue); **160 test Flutter lulus** (`flutt
   server lama terpasang, entri dapat dikirim ulang. Jangan bersihkan data aplikasi selama antrean
   masih aktif. Bila perlu, turunkan `SFA Settings.min_app_version` di server agar versi lama bisa
   login kembali.
+
+## Bukti transfer non-tunai (Tahap 2)
+
+Perubahan Flutter (validasi uang tetap di server; HP mewajibkan lampiran bagi pembayaran non-tunai):
+
+- `core/models/billing.dart`: `PaymentMode.isCash` (berdasarkan `type == cash`, case-insensitive).
+- `features/billing/transfer_proof_field.dart` (baru): widget ambil/ganti/hapus foto bukti transfer
+  memakai `PhotoService` (kamera belakang) dan pratinjau `Image.memory`.
+- `features/billing/payment_draft_screen.dart` dan
+  `features/canvass/canvass_payment_screen.dart`: field bukti transfer muncul hanya saat mode
+  pembayaran bertipe selain Cash; submit menolak dengan pesan
+  `Foto bukti transfer wajib diambil.` bila belum ada foto. Dropdown mode/faktur dibuat
+  `isExpanded` agar tidak overflow di 320 dp skala 1.5.
+- `features/billing/billing_repository.dart` dan `features/canvass/canvass_repository.dart`:
+  `createDraft`/`createPayment` menerima `photoBytes` dan `attachmentName`; foto diunggah privat
+  lebih dulu lalu dikirim sebagai `transfer_proof`. Bila upload atau API gagal jaringan, entri
+  outbox menyimpan `photoBytes`, dan bila upload sudah sukses payload antrean menyimpan URL bukti.
+- `features/sync/sync_repository.dart`: upload foto antrean untuk `payment_entry_draft` dan
+  `canvass_payment` disuntikkan sebagai field `transfer_proof` (operasi lain tetap `photo`),
+  termasuk saat memakai `uploadedPhotoUrl` yang sudah tersimpan.
+
+### Test Flutter
+
+Test baru `test/stage2_transfer_proof_test.dart` (6 test lulus):
+- `PaymentMode.isCash` untuk Cash, Bank, dan tipe kosong.
+- Positif: draft non-tunai online mengunggah bukti privat lalu payload memuat `transfer_proof` dan
+  tidak memuat `photo`; offline `photoBytes` masuk outbox dan saat push dikirim sebagai
+  `transfer_proof`; `canvass_payment` offline memakai field `transfer_proof`.
+- Negatif: `PaymentDraftScreen` non-tunai pada 320 dp skala teks 1.5 menampilkan field bukti dan
+  menolak submit tanpa foto (`Foto bukti transfer wajib diambil.`) tanpa overflow; mode Cash tidak
+  menampilkan field bukti.
+
+Validasi: `flutter analyze` bersih (0 issue); test terkait
+(`stage2_transfer_proof_test`, `billing_repository_test`, `canvass_repository_test`,
+`stage3_payment_limits_test`, `offline_photo_sync_test`) lulus 19 test.
+
+### Langkah uji manual di HP
+
+1. Buka Penagihan, pilih faktur, isi jumlah, pilih mode **Cash**: field foto bukti tidak muncul dan
+   draft tetap bisa disimpan tanpa foto.
+2. Pilih mode non-Cash (mis. Transfer Bank), isi referensi dan tanggal referensi, lalu tekan simpan
+   tanpa foto: harus muncul pesan `Foto bukti transfer wajib diambil.`
+3. Ambil foto bukti lalu simpan: draft tersimpan, File privat terlampir pada Payment Entry, dan
+   Accounts User dapat submit dari Desk. Coba submit draft non-tunai lama tanpa lampiran: harus
+   ditolak.
+4. Ulangi langkah 3 pada layar **Pembayaran Canvass** dengan mode non-Cash.
+5. Mode pesawat: simpan pembayaran non-Cash dengan foto; pastikan antrean tetap ada, lalu sinkronkan.
+   Pastikan foto terunggah lebih dulu dan Payment Entry server memiliki lampiran bukti transfer.
+
+### Rollback
+
+- Revert perubahan Flutter Tahap 2. Entri antrean dengan `photoBytes` tetap tersimpan dan dapat
+  dikirim ulang setelah server lama terpasang. Jangan membersihkan data aplikasi selama antrean
+  aktif.

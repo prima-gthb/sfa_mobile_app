@@ -49,6 +49,11 @@ class SyncRepository {
   final AppDatabase _db;
   final OwnerScope? _owner;
 
+  static String _photoPayloadField(String opType) =>
+      opType == 'payment_entry_draft' || opType == 'canvass_payment'
+      ? 'transfer_proof'
+      : 'photo';
+
   OwnerScope _requireOwner() {
     final owner = _owner;
     if (owner == null || !owner.isValid) {
@@ -477,6 +482,7 @@ class SyncRepository {
         await _markRetry(entry, maxRetries, 'Payload operasi rusak.');
         continue;
       }
+      final photoField = _photoPayloadField(entry.opType);
       if (entry.photoBytes != null &&
           (entry.uploadedPhotoUrl == null || entry.uploadedPhotoUrl!.isEmpty)) {
         try {
@@ -489,7 +495,7 @@ class SyncRepository {
             owner: owner,
             uploadedPhotoUrl: Value(url),
           );
-          payload['photo'] = url;
+          payload[photoField] = url;
         } on ApiException catch (e) {
           networkError ??= e.isNetwork ? e.message : null;
           await _markRetry(entry, maxRetries, e.message);
@@ -500,7 +506,7 @@ class SyncRepository {
         }
       } else if (entry.uploadedPhotoUrl != null &&
           entry.uploadedPhotoUrl!.isNotEmpty) {
-        payload['photo'] ??= entry.uploadedPhotoUrl;
+        payload[photoField] ??= entry.uploadedPhotoUrl;
       }
       operations.add({
         'op_uuid': entry.opUuid,

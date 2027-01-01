@@ -1,15 +1,19 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/config_providers.dart';
+import '../../core/models/billing.dart';
 import '../../core/models/canvass.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/form_controls.dart';
 import '../billing/billing_providers.dart';
+import '../billing/transfer_proof_field.dart';
 import '../sync/sync_controller.dart';
 import 'canvass_providers.dart';
 
@@ -25,7 +29,15 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
   final _referenceController = TextEditingController();
   String? _invoiceName;
   String? _mode;
+  Uint8List? _proofBytes;
   bool _submitting = false;
+
+  bool _requiresTransferProof(List<PaymentMode> modes, String? selected) {
+    if (selected == null || selected.isEmpty) return false;
+    final mode = modes.where((m) => m.modeOfPayment == selected).firstOrNull;
+    if (mode == null) return true;
+    return !mode.isCash;
+  }
 
   @override
   void dispose() {
@@ -41,7 +53,11 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
     });
   }
 
-  Future<void> _submit(CanvassSession session, CanvassInvoice invoice) async {
+  Future<void> _submit(
+    CanvassSession session,
+    CanvassInvoice invoice,
+    List<PaymentMode> modes,
+  ) async {
     if (_submitting) return;
     final amount = parseRupiahInput(_amountController.text);
     if (amount == null || amount <= 0) {
@@ -55,9 +71,14 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
       );
       return;
     }
-    final mode = _mode;
+    final mode = _mode ?? (modes.isNotEmpty ? modes.first.modeOfPayment : null);
     if (mode == null || mode.isEmpty) {
       _show('Pilih mode pembayaran.');
+      return;
+    }
+    final needsProof = _requiresTransferProof(modes, mode);
+    if (needsProof && _proofBytes == null) {
+      _show('Foto bukti transfer wajib diambil.');
       return;
     }
     final confirmed = await showConfirmationDialog(
@@ -76,9 +97,10 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
       try {
         deviceId = await ref.read(deviceIdProvider.future);
       } catch (_) {}
+      final uuid = const Uuid().v4();
       final outcome = await ref.read(canvassRepositoryProvider).createPayment(
         {
-          'uuid': const Uuid().v4(),
+          'uuid': uuid,
           'customer': invoice.customer,
           'sales_invoice': invoice.name,
           'amount': amount,
@@ -91,6 +113,8 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
         },
         maxRetries: config.maxSyncRetries,
         deviceId: deviceId,
+        photoBytes: needsProof ? _proofBytes : null,
+        attachmentName: 'transfer_proof_$uuid.jpg',
       );
       await ref.read(syncControllerProvider.notifier).notifyLocalChange();
       if (!mounted) return;
@@ -191,14 +215,23 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
                   onRetry: () => ref.invalidate(paymentModesProvider),
                 ),
                 data: (modes) {
-                  final modeValue = modes.any((m) => m.modeOfPayment == _mode)
-                      ? _mode
+                  final effectiveMode = _mode ??
+                      (modes.isNotEmpty ? modes.first.modeOfPayment : null);
+                  final modeValue = modes.any(
+                    (m) => m.modeOfPayment == effectiveMode,
+                  )
+                      ? effectiveMode
                       : null;
+                  final needsProof = _requiresTransferProof(
+                    modes,
+                    modeValue,
+                  );
                   return ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
                       DropdownButtonFormField<String>(
                         initialValue: selected?.name,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Faktur Canvass',
                           border: OutlineInputBorder(),
@@ -210,6 +243,7 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
                               child: Text(
                                 '${invoice.customerName ?? invoice.customer} • '
                                 '${invoice.name} • ${formatMoney(invoice.outstandingAmount, currency: 'IDR')}',
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                         ],
@@ -237,6 +271,7 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: modeValue,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Mode Pembayaran',
                           border: OutlineInputBorder(),
@@ -249,11 +284,20 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
                                 mode.type == null
                                     ? mode.modeOfPayment
                                     : '${mode.modeOfPayment} (${mode.type})',
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                         ],
                         onChanged: (value) => setState(() => _mode = value),
                       ),
+                      if (needsProof) ...[
+                        const SizedBox(height: 12),
+                        TransferProofField(
+                          photo: _proofBytes,
+                          onChanged: (value) =>
+                              setState(() => _proofBytes = value),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       TextField(
                         controller: _referenceController,
@@ -266,7 +310,7 @@ class _CanvassPaymentScreenState extends ConsumerState<CanvassPaymentScreen> {
                       FilledButton.icon(
                         onPressed: _submitting || selected == null
                             ? null
-                            : () => _submit(session, selected),
+                            : () => _submit(session, selected, modes),
                         icon: _submitting
                             ? const SizedBox(
                                 width: 16,
