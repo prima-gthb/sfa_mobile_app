@@ -27,13 +27,20 @@ class _AttendanceActionPanelState extends ConsumerState<AttendanceActionPanel> {
     try {
       final log = await performAttendance(ref, isCheckin: isCheckin);
       if (!mounted) return;
+      final base =
+          '${isCheckin ? 'Absen masuk' : 'Absen pulang'} tercatat pukul ${formatTime(log.time)}';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${isCheckin ? 'Absen masuk' : 'Absen pulang'} tercatat pukul ${formatTime(log.time)}',
+            log.outsideRadius
+                ? '$base. Peringatan: absensi di luar radius lokasi kerja.'
+                : base,
           ),
+          backgroundColor: log.outsideRadius ? AppTokens.warning : null,
         ),
       );
+    } on AttendanceException catch (e) {
+      _showError(e.message);
     } on LocationException catch (e) {
       _showError(e.message);
     } on ApiException catch (e) {
@@ -146,7 +153,12 @@ class _AttendanceActionPanelState extends ConsumerState<AttendanceActionPanel> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
+        Text(
+          'Selfie dengan watermark wajib diambil saat absen.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
           child: status.clockedIn

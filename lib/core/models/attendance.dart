@@ -8,6 +8,7 @@ class AttendanceLog {
     this.deviceId,
     this.latitude,
     this.longitude,
+    this.outsideRadius = false,
   });
 
   final String name;
@@ -16,6 +17,7 @@ class AttendanceLog {
   final String? deviceId;
   final double? latitude;
   final double? longitude;
+  final bool outsideRadius;
 
   bool get isIn => logType == 'IN';
 
@@ -26,6 +28,9 @@ class AttendanceLog {
         deviceId: asString(json['device_id']),
         latitude: asDouble(json['latitude']),
         longitude: asDouble(json['longitude']),
+        outsideRadius: asBool(
+          json['custom_sfa_outside_radius'] ?? json['outside_radius'],
+        ),
       );
 
   Map<String, dynamic> toJson() => {
@@ -35,6 +40,7 @@ class AttendanceLog {
         'device_id': deviceId,
         'latitude': latitude,
         'longitude': longitude,
+        'outside_radius': outsideRadius,
       };
 }
 

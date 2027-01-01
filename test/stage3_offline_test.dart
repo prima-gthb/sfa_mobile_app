@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa_mobile/core/db/app_database.dart';
 import 'package:sfa_mobile/core/db/owner_scope.dart';
@@ -43,6 +45,10 @@ class _FakeApi extends SfaApi {
   ApiException? attendanceHistoryError;
   ApiException? attendanceCheckinError;
   ApiException? attendanceCheckoutError;
+  ApiException? attendanceUploadError;
+  String attendanceUploadUrl = '/private/files/attendance-selfie.jpg';
+  Map<String, dynamic>? lastAttendancePayload;
+  final List<String> uploadedFilenames = [];
   SyncPushResult Function(List<Map<String, dynamic>> operations)? pushHandler;
   final List<List<Map<String, dynamic>>> pushCalls = [];
 
@@ -72,7 +78,18 @@ class _FakeApi extends SfaApi {
   }
 
   @override
+  Future<String> uploadPrivateFile(
+    Uint8List bytes, {
+    required String filename,
+  }) async {
+    if (attendanceUploadError != null) throw attendanceUploadError!;
+    uploadedFilenames.add(filename);
+    return attendanceUploadUrl;
+  }
+
+  @override
   Future<AttendanceLog> attendanceCheckin(Map<String, dynamic> payload) async {
+    lastAttendancePayload = payload;
     if (attendanceCheckinError != null) throw attendanceCheckinError!;
     return AttendanceLog(
       name: 'HR-ATT-0001',
@@ -85,6 +102,7 @@ class _FakeApi extends SfaApi {
   Future<AttendanceLog> attendanceCheckout(
     Map<String, dynamic> payload,
   ) async {
+    lastAttendancePayload = payload;
     if (attendanceCheckoutError != null) throw attendanceCheckoutError!;
     return AttendanceLog(
       name: 'HR-ATT-0002',
@@ -391,20 +409,30 @@ void main() {
     );
 
     api.attendanceStatusError = _networkError;
+    api.attendanceUploadError = _networkError;
     api.attendanceCheckinError = _networkError;
     api.attendanceCheckoutError = _networkError;
 
     final initial = await repo.status();
     expect(initial.clockedIn, isFalse);
 
-    final checkin = await repo.checkin(location, 'device-1');
+    final photo = Uint8List.fromList([1, 2, 3, 4]);
+    final checkin = await repo.checkin(
+      location,
+      'device-1',
+      photoBytes: photo,
+    );
     expect(checkin.isIn, isTrue);
     final afterCheckin = await repo.status();
     expect(afterCheckin.clockedIn, isTrue);
     expect(afterCheckin.lastLog?.logType, 'IN');
     expect(afterCheckin.todayLogs, hasLength(1));
 
-    final checkout = await repo.checkout(location.add(const Duration(hours: 2)), 'device-1');
+    final checkout = await repo.checkout(
+      location.add(const Duration(hours: 2)),
+      'device-1',
+      photoBytes: Uint8List.fromList([5, 6, 7, 8]),
+    );
     expect(checkout.isIn, isFalse);
     final afterCheckout = await repo.status();
     expect(afterCheckout.clockedIn, isFalse);
@@ -417,12 +445,22 @@ void main() {
       'attendance_checkin',
       'attendance_checkout',
     });
+    expect(outbox.every((e) => e.photoBytes != null), isTrue);
+    expect(
+      outbox.every(
+        (e) =>
+            e.attachmentName != null &&
+            e.attachmentName!.startsWith('attendance_'),
+      ),
+      isTrue,
+    );
     final payload = outbox
         .firstWhere((e) => e.opType == 'attendance_checkin')
         .payloadJson;
     expect(payload, contains('"uuid":"${checkin.name}"'));
     expect(payload, contains('"device_time":"2026-02-01T08:00:00.000Z"'));
 
+    api.attendanceUploadError = null;
     api.pushHandler = (ops) => SyncPushResult(
           total: ops.length,
           success: ops.length,
@@ -461,6 +499,32 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  test('absensi online mengunggah selfie privat lalu mengirim URL photo', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    final repo = AttendanceRepository(api, syncRepo, db, testOwner);
+    final location = DeviceLocation(
+      latitude: -6.9,
+      longitude: 107.6,
+      accuracy: 5,
+      isMocked: false,
+      timestamp: DateTime.utc(2026, 2, 1, 8),
+    );
+
+    final log = await repo.checkin(
+      location,
+      'device-1',
+      photoBytes: Uint8List.fromList([1, 2, 3]),
+    );
+    expect(log.isIn, isTrue);
+    expect(api.uploadedFilenames, hasLength(1));
+    expect(api.uploadedFilenames.single, startsWith('attendance_attendance_checkin_'));
+    expect(api.lastAttendancePayload?['photo'], api.attendanceUploadUrl);
+    expect(await db.getOutboxEntries(owner: testOwner), isEmpty);
   });
 
   test('riwayat absensi memakai cache saat offline', () async {

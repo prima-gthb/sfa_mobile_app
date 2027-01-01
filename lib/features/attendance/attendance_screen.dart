@@ -62,6 +62,7 @@ class AttendanceScreen extends ConsumerWidget {
                             if (log.latitude != null && log.longitude != null)
                               '${log.latitude!.toStringAsFixed(5)}, ${log.longitude!.toStringAsFixed(5)}',
                             if (log.deviceId != null) 'Device: ${log.deviceId}',
+                            if (log.outsideRadius) 'Di luar radius',
                           ].join(' • '),
                         ),
                       ),

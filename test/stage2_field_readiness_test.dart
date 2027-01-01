@@ -214,7 +214,7 @@ void main() {
     expect(deviceId, isNotNull);
     expect(deviceId, isNotEmpty);
     expect(headers['X-SFA-Device-Id'], deviceId);
-    expect(headers['X-SFA-App-Version'], '1.0.0');
+    expect(headers['X-SFA-App-Version'], '1.1.2');
     expect(headers['Authorization'], 'Bearer access-token');
 
     await client.getData('auth.me');

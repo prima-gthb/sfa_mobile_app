@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,7 @@ import 'package:sfa_mobile/core/models/outlet.dart';
 import 'package:sfa_mobile/core/models/sfa_config.dart';
 import 'package:sfa_mobile/core/models/supervision.dart';
 import 'package:sfa_mobile/core/models/today_route.dart';
+import 'package:sfa_mobile/core/media/photo_service.dart';
 import 'package:sfa_mobile/core/models/user_profile.dart';
 import 'package:sfa_mobile/core/network/api_client.dart';
 import 'package:sfa_mobile/core/network/sfa_api.dart';
@@ -20,6 +23,7 @@ import 'package:sfa_mobile/core/utils/format.dart';
 import 'package:sfa_mobile/core/widgets/common.dart';
 import 'package:sfa_mobile/core/widgets/form_controls.dart';
 import 'package:sfa_mobile/features/attendance/attendance_providers.dart';
+import 'package:sfa_mobile/features/attendance/attendance_widgets.dart';
 import 'package:sfa_mobile/features/billing/billing_providers.dart';
 import 'package:sfa_mobile/features/billing/billing_screen.dart';
 import 'package:sfa_mobile/features/dashboard/dashboard_providers.dart';
@@ -77,6 +81,11 @@ class _DeniedLocationService implements LocationService {
     required Duration interval,
     required int distanceFilterMeters,
   }) => const Stream.empty();
+}
+
+class _EmptyPhotoService extends PhotoService {
+  @override
+  Future<Uint8List?> takePhoto({bool frontCamera = true}) async => null;
 }
 
 class _FixedLocationService implements LocationService {
@@ -321,6 +330,44 @@ void main() {
     final delegate =
         grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
     expect(delegate.crossAxisCount, 2);
+  });
+
+  testWidgets('AttendanceActionPanel 320 dp skala 1.5 menolak tanpa selfie', (
+    tester,
+  ) async {
+    await _pumpAt(
+      tester,
+      const AttendanceActionPanel(),
+      size: const Size(320, 640),
+      textScale: 1.5,
+      overrides: [
+        attendanceStatusProvider.overrideWith(
+          (ref) async => const AttendanceStatus(clockedIn: false),
+        ),
+        locationServiceProvider.overrideWithValue(_FixedLocationService()),
+        photoServiceProvider.overrideWithValue(_EmptyPhotoService()),
+        sfaConfigProvider.overrideWithValue(
+          const SfaConfig(settings: {'mock_location_action': 'Block'}),
+        ),
+        userProfileProvider.overrideWithValue(
+          const UserProfile(
+            user: 'sales@example.test',
+            fullName: 'Sales',
+            roles: ['Sales User'],
+            salesPerson: 'SP-1',
+          ),
+        ),
+      ],
+    );
+    expect(
+      find.text('Selfie dengan watermark wajib diambil saat absen.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Absen Masuk'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Selfie absensi wajib diambil.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('OrderCreateScreen 320 dp skala 1.5: bar bawah dan estimasi', (

@@ -82,12 +82,14 @@ void main() {
         'log_type': 'IN',
         'time': '2026-01-05 08:00:00',
         'device_id': 'dev-1',
+        'custom_sfa_outside_radius': 1,
       },
     });
     expect(status.clockedIn, isTrue);
     expect(status.employee, 'HR-EMP-00001');
     expect(status.lastLog?.isIn, isTrue);
     expect(status.lastLog?.deviceId, 'dev-1');
+    expect(status.lastLog?.outsideRadius, isTrue);
   });
 
   test('SfaConfig membaca setting peta, radius dan alasan no-order', () {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -123,50 +124,79 @@ class AttendanceRepository {
     return logs;
   }
 
-  Future<AttendanceLog> checkin(DeviceLocation location, String deviceId) =>
-      _submit(
-        location,
-        deviceId,
-        opType: 'attendance_checkin',
-        logType: 'IN',
-        online: _api.attendanceCheckin,
-      );
+  Future<AttendanceLog> checkin(
+    DeviceLocation location,
+    String deviceId, {
+    required Uint8List photoBytes,
+  }) => _submit(
+    location,
+    deviceId,
+    opType: 'attendance_checkin',
+    logType: 'IN',
+    photoBytes: photoBytes,
+    online: _api.attendanceCheckin,
+  );
 
-  Future<AttendanceLog> checkout(DeviceLocation location, String deviceId) =>
-      _submit(
-        location,
-        deviceId,
-        opType: 'attendance_checkout',
-        logType: 'OUT',
-        online: _api.attendanceCheckout,
-      );
+  Future<AttendanceLog> checkout(
+    DeviceLocation location,
+    String deviceId, {
+    required Uint8List photoBytes,
+  }) => _submit(
+    location,
+    deviceId,
+    opType: 'attendance_checkout',
+    logType: 'OUT',
+    photoBytes: photoBytes,
+    online: _api.attendanceCheckout,
+  );
 
   Future<AttendanceLog> _submit(
     DeviceLocation location,
     String deviceId, {
     required String opType,
     required String logType,
+    required Uint8List photoBytes,
     required Future<AttendanceLog> Function(Map<String, dynamic>) online,
   }) async {
     final uuid = const Uuid().v4();
-    final payload = {
+    final basePayload = {
       ...location.toApiPayload(),
       'device_id': deviceId,
       'uuid': uuid,
     };
+    final attachmentName = 'attendance_${opType}_$uuid.jpg';
+    final localLog = AttendanceLog(
+      name: uuid,
+      logType: logType,
+      time: location.timestamp,
+      deviceId: deviceId,
+      latitude: location.latitude,
+      longitude: location.longitude,
+    );
+    String photoUrl;
+    try {
+      photoUrl = await _api.uploadPrivateFile(
+        photoBytes,
+        filename: attachmentName,
+      );
+    } on ApiException catch (e) {
+      if (!e.isNetwork || _owner == null) rethrow;
+      await _sync.enqueue(
+        opType: opType,
+        payload: basePayload,
+        opUuid: uuid,
+        photoBytes: photoBytes,
+        attachmentName: attachmentName,
+      );
+      return localLog;
+    }
+    final payload = {...basePayload, 'photo': photoUrl};
     try {
       return await online(payload);
     } on ApiException catch (e) {
       if (!e.isNetwork || _owner == null) rethrow;
       await _sync.enqueue(opType: opType, payload: payload, opUuid: uuid);
-      return AttendanceLog(
-        name: uuid,
-        logType: logType,
-        time: location.timestamp,
-        deviceId: deviceId,
-        latitude: location.latitude,
-        longitude: location.longitude,
-      );
+      return localLog;
     }
   }
 

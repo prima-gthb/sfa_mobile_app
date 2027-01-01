@@ -45,7 +45,11 @@ class SfaConfig {
   int get locationBatchSize => asInt(settings['location_batch_size']) ?? 50;
   int get locationRetentionDays => asInt(settings['location_retention_days']) ?? 30;
   bool get requireLocationConsent => asBool(settings['require_location_consent']);
-  String get minAppVersion => asString(settings['min_app_version']) ?? '1.0.0';
+  String get minAppVersion => asString(settings['min_app_version']) ?? '1.1.2';
+  String get attendanceRadiusAction =>
+      (asString(settings['attendance_radius_action']) ?? 'Block').toLowerCase();
+  String? get attendanceDefaultShiftLocation =>
+      asString(settings['attendance_default_shift_location']);
   String get creditLimitAction =>
       (asString(settings['credit_limit_action']) ?? 'Warn').toLowerCase();
   int get offlineStockMaxAgeHours =>

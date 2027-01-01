@@ -911,3 +911,67 @@ audit responsif 320/360/412/840 dp skala 1.0/1.5.
 
 Rollback: revert perubahan desain di Flutter. Tidak ada perubahan skema database, API, atau
 perilaku antrean offline.
+
+## Absensi radius dan selfie (Tahap 1)
+
+Perubahan Flutter (validasi tetap ditegakkan server; HP menolak input yang jelas tidak lengkap):
+
+- `features/attendance/attendance_actions.dart`: `performAttendance` sekarang wajib mengambil
+  selfie kamera depan lewat `PhotoService`, menambahkan watermark `ABSEN MASUK`/`ABSEN PULANG`
+  dengan `addWatermarkToJpeg`/`WatermarkInfo` (lokasi, akurasi, waktu, nama karyawan), lalu
+  mengirim bytes foto ke repository. Membatalkan kamera menghasilkan pesan
+  `Selfie absensi wajib diambil.` tanpa mengirim absensi.
+- `features/attendance/attendance_repository.dart`:
+  - check-in/check-out mengunggah selfie privat lewat `SfaApi.uploadPrivateFile` (`is_private=1`)
+    sebelum memanggil `attendance.checkin`/`attendance.checkout` dengan field `photo`.
+  - bila unggah gagal karena jaringan, entri outbox `attendance_checkin`/`attendance_checkout`
+    disimpan dengan `photoBytes` dan `attachmentName` (skema Drift yang sudah ada, tanpa migrasi
+    destruktif). Bila unggah sukses tetapi panggilan absensi gagal jaringan, payload antrean
+    menyimpan URL foto yang sudah terunggah sehingga tidak mengunggah ulang.
+- `features/sync/sync_repository.dart`: upload foto antrean memakai `SfaApi.uploadPrivateFile`
+  sehingga foto diunggah lebih dulu sebelum `sync.push` untuk semua tipe operasi berfoto.
+- `features/attendance/attendance_widgets.dart` dan `attendance_screen.dart`: menampilkan catatan
+  selfie wajib; setelah absensi sukses dengan `outside_radius=1` muncul peringatan
+  "absensi di luar radius lokasi kerja"; riwayat menampilkan penanda `Di luar radius`.
+- `core/models/attendance.dart`: `AttendanceLog.outsideRadius` diparsing dari
+  `custom_sfa_outside_radius`/`outside_radius`.
+- `core/models/sfa_config.dart`: getter `attendanceRadiusAction` dan
+  `attendanceDefaultShiftLocation`; fallback `minAppVersion` menjadi `1.1.2`.
+- Versi aplikasi dinaikkan ke `1.1.2+2` (`pubspec.yaml`) dan `AppConfig.appVersion` ke `1.1.2`.
+  Server dengan `min_app_version=1.1.2` akan menolak aplikasi lama dengan pesan yang jelas.
+
+### Test Flutter
+
+- `test/stage3_offline_test.dart`: ditambah kasus positif unggah selfie online (`photo` berisi URL
+  file privat), antrean offline menyimpan `photoBytes` + `attachmentName`, lalu terkirim setelah
+  upload; regresi antrean/status/cache tetap lulus.
+- `test/responsive_ui_test.dart`: widget `AttendanceActionPanel` pada 320 dp skala teks 1.5
+  menampilkan catatan selfie dan menolak absen saat `PhotoService` mengembalikan `null` dengan
+  pesan `Selfie absensi wajib diambil.` tanpa overflow.
+- `test/models_test.dart`: parsing `custom_sfa_outside_radius`.
+- `test/stage2_field_readiness_test.dart`: header versi mengikuti `1.1.2`.
+
+Validasi: `flutter analyze` bersih (0 issue); **160 test Flutter lulus** (`flutter test`).
+
+### Langkah uji manual di HP
+
+1. Deploy backend Tahap 1 dan `bench migrate`; buat `Shift Location` dengan koordinat/radius dan
+   tugaskan lewat `Shift Assignment`, atau isi `attendance_default_shift_location`. Atur
+   `attendance_radius_action` `Block` lalu uji di luar radius (harus ditolak), ubah ke `Warn`
+   (harus tersimpan dan tampil peringatan).
+2. Login sales di aplikasi versi `1.1.2`, buka Absensi, tekan **Absen Masuk**: kamera depan muncul,
+   ambil selfie; batalkan kamera sekali untuk memastikan muncul pesan wajib selfie. Foto yang
+   terkirim harus ber-watermark dan tersimpan sebagai File privat pada Employee Checkin.
+3. Aktifkan mode pesawat, ulangi absen masuk/pulang; pastikan antrean lokal tetap ada (tidak
+   hilang), lalu matikan mode pesawat dan sinkronkan. Pastikan foto diunggah lebih dulu, baru
+   absensi terkirim; cek Employee Checkin di Desk memiliki foto dan flag luar radius bila relevan.
+4. Centang `Employee.custom_sfa_allow_outside_radius` untuk sales lapangan yang dikecualikan,
+   ulangi absen di luar radius mode Block: harus lolos tanpa flag luar radius.
+5. Pastikan absen pulang juga meminta selfie dan mengikuti aturan radius yang sama.
+
+### Rollback
+
+- Revert perubahan Flutter Tahap 1. Antrean lama yang belum memiliki foto tetap tersimpan; setelah
+  server lama terpasang, entri dapat dikirim ulang. Jangan bersihkan data aplikasi selama antrean
+  masih aktif. Bila perlu, turunkan `SFA Settings.min_app_version` di server agar versi lama bisa
+  login kembali.

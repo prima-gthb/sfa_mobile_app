@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' show kReleaseMode;
 
 class AppConfig {
   static const appName = 'SFA Mobile';
-  static const appVersion = '1.0.0';
+  static const appVersion = '1.1.2';
 
   /// Default untuk emulator Android; hanya dipakai pada build debug.
   static const defaultServerUrl = 'http://10.0.2.2:8001';

@@ -480,7 +480,7 @@ class SyncRepository {
       if (entry.photoBytes != null &&
           (entry.uploadedPhotoUrl == null || entry.uploadedPhotoUrl!.isEmpty)) {
         try {
-          final url = await _api.client.uploadFile(
+          final url = await _api.uploadPrivateFile(
             entry.photoBytes!,
             filename: entry.attachmentName ?? '${entry.opUuid}.jpg',
           );

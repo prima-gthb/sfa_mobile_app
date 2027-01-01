@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/attendance.dart';
 import '../models/billing.dart';
 import '../models/canvass.dart';
@@ -128,6 +130,11 @@ class SfaApi {
 
   Future<Visit> visitDetail(String name) async =>
       Visit.fromJson(_map(await client.getData('visit.detail', query: {'name': name})));
+
+  Future<String> uploadPrivateFile(
+    Uint8List bytes, {
+    required String filename,
+  }) => client.uploadFile(bytes, filename: filename, isPrivate: true);
 
   // ----------------------------------------------------------------- attendance
   Future<AttendanceStatus> attendanceStatus() async =>
