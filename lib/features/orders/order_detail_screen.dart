@@ -457,14 +457,14 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
               child: Column(
                 children: [
                   _totalRow('Total qty', formatQty(order.totalQty)),
-                  _totalRow('Net total', formatMoney(order.netTotal, currency: order.currency)),
+                  _totalRow('DPP', formatMoney(order.netTotal, currency: order.currency)),
                   _totalRow(
-                    'Pajak',
+                    'PPN',
                     formatMoney(order.totalTaxesAndCharges, currency: order.currency),
                   ),
                   const Divider(),
                   _totalRow(
-                    'Grand total',
+                    'Total',
                     formatMoney(order.displayTotal, currency: order.currency),
                     bold: true,
                   ),

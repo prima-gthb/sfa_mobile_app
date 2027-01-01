@@ -339,6 +339,8 @@ void main() {
       ],
     );
     expect(find.text('0 item'), findsOneWidget);
+    expect(find.textContaining('DPP (estimasi)'), findsOneWidget);
+    expect(find.text('PPN: dihitung server'), findsOneWidget);
     expect(find.text('Estimasi Total'), findsOneWidget);
     expect(find.byKey(const Key('saveOrderDraftButton')), findsOneWidget);
   });

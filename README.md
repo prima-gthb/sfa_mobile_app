@@ -741,3 +741,27 @@ Perubahan Flutter:
   status review tetap aktif, UUID nota offline, UI tanpa tombol Buang untuk transaksi lindung, dan
   dialog Buang draft order wajib alasan; test lama `sync_order_repository_test.dart` dan
   `conflict_confirm_test.dart` disesuaikan.
+
+## Tahap 2 (baru) — tampilan DPP, PPN, total dan label estimasi offline
+
+Perubahan Flutter (server tetap sumber perhitungan pajak; HP tidak mengirim nilai pajak):
+
+- `core/models/canvass.dart`: `CanvassInvoice` memetakan `net_total` dan
+  `total_taxes_and_charges` dari respons server.
+- `core/printer/receipt_data.dart`: nota 58 mm menampilkan baris `DPP`, `PPN`, dan `Total`.
+  Untuk estimasi offline label `DPP (est.)`/`PPN (est.)` dipakai; bila PPN belum dihitung
+  server ditampilkan `dihitung server`; nota offline tetap memuat `UUID` dan `ESTIMASI OFFLINE`.
+- `features/orders/order_detail_screen.dart`: ringkasan order menampilkan `DPP`, `PPN`, dan
+  `Total` dari field server.
+- `features/orders/order_create_screen.dart`: bar bawah menampilkan estimasi DPP, `PPN:
+  dihitung server`, `Estimasi Total`, dan catatan dihitung ulang server; dialog order tersimpan
+  menampilkan DPP/PPN/Total.
+- `features/canvass/canvass_invoice_screen.dart`: ringkasan estimasi invoice canvass menampilkan
+  DPP estimasi, PPN dihitung server, dan estimasi total.
+- Test: `test/stage2_tax_test.dart` (3 test) mencakup pemetaan DPP/PPN invoice canvass, nota
+  58 mm order (DPP/PPN/Total, label ESTIMASI/UUID), dan nota offline canvass; penyesuaian test
+  `stage4_order_test.dart` (widget detail order menampilkan DPP/PPN/Total) dan
+  `responsive_ui_test.dart` (320 dp skala 1.5 menampilkan label estimasi DPP/PPN).
+
+Validasi Tahap 2: `flutter analyze` bersih; **148 test Flutter lulus** (`flutter test`).
+Detail server, migrate, dan rollback ada di README backend `sfa_mobile`.

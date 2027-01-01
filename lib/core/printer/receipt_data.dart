@@ -45,6 +45,10 @@ class ReceiptData {
     this.totalNote,
     this.totalLabel = 'Total',
     this.extraLines = const [],
+    this.dpp,
+    this.ppn,
+    this.ppnText,
+    this.isEstimate = false,
   });
 
   final String title;
@@ -69,6 +73,10 @@ class ReceiptData {
   final String? totalNote;
   final String totalLabel;
   final List<String> extraLines;
+  final double? dpp;
+  final double? ppn;
+  final String? ppnText;
+  final bool isEstimate;
 
   String get moneyPrefix => (currency ?? '').trim();
 
@@ -90,6 +98,9 @@ class ReceiptData {
           ),
         )
         .toList();
+    final dpp = invoice.netTotal != 0
+        ? invoice.netTotal
+        : invoice.grandTotal - invoice.totalTaxesAndCharges;
     return ReceiptData(
       title: invoice.isReturn ? 'NOTA RETUR' : 'NOTA PENJUALAN',
       invoiceName: invoice.name,
@@ -107,6 +118,8 @@ class ReceiptData {
       outstanding: invoice.outstandingAmount,
       companyName: companyName,
       currency: invoice.currency,
+      dpp: dpp,
+      ppn: invoice.totalTaxesAndCharges,
     );
   }
 
@@ -162,6 +175,9 @@ class ReceiptData {
         )
         .toList();
     final total = order.displayTotal > 0 ? order.displayTotal : order.grandTotal;
+    final dpp = order.netTotal != 0
+        ? order.netTotal
+        : total - order.totalTaxesAndCharges;
     return ReceiptData(
       title: 'BUKTI PESANAN',
       invoiceName: order.name,
@@ -183,6 +199,14 @@ class ReceiptData {
       showPayment: false,
       totalNote: isEstimate && total <= 0 ? 'Total dihitung saat sinkron' : null,
       footer: isEstimate ? 'ESTIMASI - belum tersinkron' : 'Terima kasih',
+      dpp: dpp,
+      ppn: isEstimate && order.totalTaxesAndCharges <= 0
+          ? null
+          : order.totalTaxesAndCharges,
+      ppnText: isEstimate && order.totalTaxesAndCharges <= 0
+          ? 'dihitung server'
+          : null,
+      isEstimate: isEstimate,
     );
   }
 
@@ -209,18 +233,23 @@ class ReceiptData {
     if (opType == 'canvass_invoice' || opType == 'canvass_return') {
       final rawItems = payload['items'];
       final items = <ReceiptItem>[];
+      var estimatedDpp = 0.0;
       if (rawItems is List) {
         for (final raw in rawItems) {
           if (raw is! Map) continue;
           final code = asText(raw['item_code']) ?? '';
           if (code.isEmpty) continue;
+          final qty = asNum(raw['qty']);
+          final rate = asNum(raw['rate']);
+          final amount = qty * rate;
+          estimatedDpp += amount;
           items.add(
             ReceiptItem(
               name: asText(raw['item_name']) ?? code,
-              qty: asNum(raw['qty']),
+              qty: qty,
               uom: asText(raw['uom']),
-              rate: asNum(raw['rate']),
-              amount: 0,
+              rate: rate,
+              amount: amount,
             ),
           );
         }
@@ -246,6 +275,9 @@ class ReceiptData {
         totalNote: 'Total dihitung saat sinkron',
         showPayment: false,
         footer: 'ESTIMASI OFFLINE - belum tersinkron',
+        dpp: estimatedDpp,
+        ppnText: 'dihitung server',
+        isEstimate: true,
       );
     }
     if (opType == 'payment_entry_draft' || opType == 'canvass_payment') {
@@ -340,6 +372,20 @@ class ReceiptData {
       lines.add(_leftRight(left, amountText, width));
     }
     if (items.isNotEmpty) lines.add('-' * width);
+    if (dpp != null) {
+      lines.add(
+        _leftRight(isEstimate ? 'DPP (est.)' : 'DPP', money(dpp!), width),
+      );
+    }
+    if (ppn != null) {
+      lines.add(
+        _leftRight(isEstimate ? 'PPN (est.)' : 'PPN', money(ppn!), width),
+      );
+    } else if (ppnText != null && ppnText!.isNotEmpty) {
+      lines.add(
+        _leftRight(isEstimate ? 'PPN (est.)' : 'PPN', ppnText!, width),
+      );
+    }
     if (totalNote != null) {
       lines.addAll(_wrap(totalNote!, width).map((e) => _center(e, width)));
     } else {

@@ -242,6 +242,8 @@ class CanvassInvoice {
     this.isReturn = false,
     this.returnAgainst,
     this.currency,
+    this.netTotal = 0,
+    this.totalTaxesAndCharges = 0,
     this.grandTotal = 0,
     this.roundedTotal,
     this.outstandingAmount = 0,
@@ -268,6 +270,8 @@ class CanvassInvoice {
   final bool isReturn;
   final String? returnAgainst;
   final String? currency;
+  final double netTotal;
+  final double totalTaxesAndCharges;
   final double grandTotal;
   final double? roundedTotal;
   final double outstandingAmount;
@@ -302,6 +306,8 @@ class CanvassInvoice {
         isReturn: asBool(json['is_return']),
         returnAgainst: asString(json['return_against']),
         currency: asString(json['currency']),
+        netTotal: asDouble(json['net_total']) ?? 0,
+        totalTaxesAndCharges: asDouble(json['total_taxes_and_charges']) ?? 0,
         grandTotal: asDouble(json['grand_total']) ?? 0,
         roundedTotal: asDouble(json['rounded_total']),
         outstandingAmount: asDouble(json['outstanding_amount']) ?? 0,

@@ -160,6 +160,7 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
       currency: _currency,
       customSfaUuid: _uuid,
       customSfaStoreVisit: widget.visitName,
+      netTotal: _estimatedTotal,
       grandTotal: _estimatedTotal,
       items: [
         for (final line in _lines)
@@ -359,6 +360,10 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
                   Text('Nomor: ${order.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
                   Text('Status: ${order.status ?? '-'} • ${order.workflowState ?? '-'}'),
+                  Text('DPP: ${formatMoney(order.netTotal, currency: order.currency)}'),
+                  Text(
+                    'PPN: ${formatMoney(order.totalTaxesAndCharges, currency: order.currency)}',
+                  ),
                   Text(
                     'Total: ${formatMoney(order.displayTotal, currency: order.currency)}',
                   ),
@@ -685,9 +690,30 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: Text(
-                    '${_lines.length} item',
-                    style: theme.textTheme.bodyMedium,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_lines.length} item',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'DPP (estimasi): ${formatMoney(_estimatedTotal, currency: _currency)}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: const Text(
+                          'PPN: dihitung server',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 8),

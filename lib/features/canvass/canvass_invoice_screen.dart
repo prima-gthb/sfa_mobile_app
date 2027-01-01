@@ -290,12 +290,30 @@ class _CanvassInvoiceScreenState extends ConsumerState<CanvassInvoiceScreen> {
                 child: Card(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Row(
+                    child: Column(
                       children: [
-                        const Expanded(child: Text('Estimasi Total')),
-                        Text(
-                          formatMoney(estimatedTotal, currency: 'IDR'),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        Row(
+                          children: [
+                            const Expanded(child: Text('DPP (estimasi)')),
+                            Text(formatMoney(estimatedTotal, currency: 'IDR')),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        const Row(
+                          children: [
+                            Expanded(child: Text('PPN')),
+                            Text('Dihitung server'),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Expanded(child: Text('Estimasi Total')),
+                            Text(
+                              formatMoney(estimatedTotal, currency: 'IDR'),
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ],
                         ),
                       ],
                     ),

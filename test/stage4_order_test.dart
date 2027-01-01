@@ -361,6 +361,22 @@ void main() {
     expect(repo.workflowActions, ['Ajukan']);
   });
 
+  testWidgets('OrderDetailScreen menampilkan DPP, PPN, dan Total', (tester) async {
+    final detail = _orderDetail();
+    await _pumpWidget(
+      tester,
+      const OrderDetailScreen(name: 'SAL-ORD-0001'),
+      overrides: [
+        orderDetailProvider.overrideWith((ref, name) async => detail),
+        orderRepositoryProvider.overrideWithValue(_FakeOrderRepository(detail)),
+      ],
+    );
+    await _scrollIntoView(tester, find.text('Total'));
+    expect(find.text('DPP'), findsOneWidget);
+    expect(find.text('PPN'), findsOneWidget);
+    expect(find.text('Total'), findsOneWidget);
+  });
+
   testWidgets('OrderCreateScreen edit draft: tanggal kirim, catatan, dan simpan perubahan', (
     tester,
   ) async {
