@@ -16,7 +16,6 @@ import 'package:sfa_mobile/core/models/sfa_config.dart';
 import 'package:sfa_mobile/core/models/user_profile.dart';
 import 'package:sfa_mobile/core/network/api_client.dart';
 import 'package:sfa_mobile/core/network/sfa_api.dart';
-import 'package:sfa_mobile/core/providers.dart';
 import 'package:sfa_mobile/core/theme/app_theme.dart';
 import 'package:sfa_mobile/features/outlets/geo_tag_screen.dart';
 import 'package:sfa_mobile/features/outlets/noo_request_screen.dart';
@@ -37,34 +36,30 @@ class _FakeOutletRepository extends OutletRepository {
 
   Map<String, dynamic>? requestPayload;
   Map<String, dynamic>? geoTagPayload;
+  Uint8List? requestPhotoBytes;
+  String? requestAttachmentName;
 
   @override
   Future<Map<String, dynamic>> createRequest(
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    Uint8List? photoBytes,
+    String? attachmentName,
+  }) async {
     requestPayload = payload;
+    requestPhotoBytes = photoBytes;
+    requestAttachmentName = attachmentName;
     return {'name': 'NOO-TEST-1', ...payload};
   }
 
   @override
   Future<Map<String, dynamic>> createGeoTag(
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    Uint8List? photoBytes,
+    String? attachmentName,
+  }) async {
     geoTagPayload = payload;
     return {'name': 'GTR-TEST-1', ...payload};
   }
-}
-
-class _FakeApiClient extends ApiClient {
-  _FakeApiClient()
-    : super(serverUrl: 'https://example.test', tokenReader: () async => null);
-
-  @override
-  Future<String> uploadFile(
-    Uint8List bytes, {
-    required String filename,
-    bool isPrivate = true,
-  }) async => '/private/files/$filename';
 }
 
 class _FakePhotoService extends PhotoService {
@@ -245,7 +240,6 @@ void main() {
           ),
           locationServiceProvider.overrideWithValue(_FixedLocationService()),
           photoServiceProvider.overrideWithValue(_FakePhotoService()),
-          apiClientProvider.overrideWithValue(_FakeApiClient()),
           outletRepositoryProvider.overrideWithValue(repo),
           deviceIdProvider.overrideWith((ref) async => 'device-1'),
         ],
@@ -267,7 +261,10 @@ void main() {
       expect(payload['is_mock_location'], 0);
       expect(payload['device_id'], 'device-1');
       expect(payload['app_version'], AppConfig.appVersion);
-      expect(payload['photo'], startsWith('/private/files/noo_'));
+      expect(payload.containsKey('photo'), isFalse);
+      expect(repo.requestPhotoBytes, isNotNull);
+      expect(repo.requestPhotoBytes!.isNotEmpty, isTrue);
+      expect(repo.requestAttachmentName, startsWith('noo_'));
       expect(find.text('Permintaan Terkirim'), findsOneWidget);
       await tester.tap(find.text('OK'));
       await tester.pump();

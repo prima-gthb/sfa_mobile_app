@@ -25,6 +25,7 @@ import '../../features/orders/order_receipt_screen.dart';
 import '../../features/outlets/geo_tag_screen.dart';
 import '../../features/outlets/noo_request_screen.dart';
 import '../../features/outlets/outlet_detail_screen.dart';
+import '../../features/outlets/submission_status_screen.dart';
 import '../../core/printer/print_receipt_screen.dart';
 import '../../core/models/sales_order.dart';
 import '../../features/stock/stock_search_screen.dart';
@@ -113,6 +114,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(path: '/outlet-new', builder: (_, _) => const NooRequestScreen()),
+      GoRoute(
+        path: '/submissions',
+        builder: (_, _) => const SubmissionStatusScreen(),
+      ),
       GoRoute(
         path: '/stock',
         builder: (_, state) {

@@ -1029,3 +1029,68 @@ Validasi: `flutter analyze` bersih (0 issue); test terkait
 - Revert perubahan Flutter Tahap 2. Entri antrean dengan `photoBytes` tetap tersimpan dan dapat
   dikirim ulang setelah server lama terpasang. Jangan membersihkan data aplikasi selama antrean
   aktif.
+
+## Status pengajuan NOO dan geo-tag (Tahap 3)
+
+Perubahan Flutter (server tetap pemfilter pengajuan milik sales; HP menampilkan status dan
+menggabungkan antrean offline):
+
+- `core/models/submission.dart` (baru): `SubmissionItem` dan `SubmissionKind` untuk NOO dan geo-tag,
+  memetakan status `Pending`/`Approved`/`Rejected`, `review_notes`, `reviewed_by`, `reviewed_at`,
+  `creation`, koordinat, alamat, serta serialisasi cache.
+- `core/network/sfa_api.dart`: `outletRequestList` dan `geoTagList` memanggil
+  `outlet.request_list` dan `outlet.geo_tag_list` dengan query `status`/`limit`.
+- `features/outlets/outlet_repository.dart`:
+  - `requestList`/`geoTagList` dengan cache KV `outlet_requests_cache`/`geo_tag_requests_cache`
+    agar daftar terakhir tetap tampil saat offline.
+  - `createRequest`/`createGeoTag` menerima `photoBytes`/`attachmentName`; foto diunggah privat
+    lebih dulu, dan bila upload atau API gagal jaringan entri outbox `outlet_request`/`geo_tag`
+    disimpan dengan `photoBytes` lalu dikirim lewat `sync.push` (field `photo`). Konstruktor
+    menerima `SyncRepository` opsional sebagai argumen keempat sehingga pemanggil lama tetap
+    kompatibel.
+- `features/outlets/noo_request_screen.dart` dan `geo_tag_screen.dart`: tidak lagi upload foto
+  langsung; menyerahkan bytes ke repository, menampilkan dialog `Tersimpan Offline` saat masuk
+  antrean, dan memanggil `notifyLocalChange`.
+- `features/outlets/submission_status_screen.dart` (baru): layar **Pengajuan Saya** dengan tab
+  **NOO** dan **Geo Tag**, kartu status (`Pending`/`Approved`/`Rejected` dan `Menunggu sinkron`),
+  catatan review, reviewer/waktu review, serta bagian **Antrean Offline** dari outbox pengguna
+  sendiri; menarik untuk refresh dan banner peringatan bila daftar server gagal dimuat.
+- `core/router/app_router.dart`: route `/submissions`; `features/home/home_shell.dart`: menu
+  **Pengajuan Saya** di beranda.
+- `features/sync/sync_controller.dart`: invalidasi provider pengajuan saat ada perubahan lokal.
+
+### Test Flutter
+
+Test baru `test/stage3_submission_status_test.dart` (5 test lulus):
+- Positif: `SubmissionItem` memetakan NOO/geo-tag beserta catatan review dan roundtrip cache;
+  `SfaApi` memanggil daftar dengan query status/limit; `requestList` memakai cache saat offline;
+  NOO dan geo-tag offline masuk antrean dengan `photoBytes`, lalu `sync.push` mengunggah foto
+  (`photo`) dan menandai entri `synced`.
+- Negatif/UI: layar **Pengajuan Saya** pada 320 dp skala teks 1.5 menampilkan status, catatan
+  review, dan item `Menunggu sinkron` dari antrean lokal tanpa overflow, serta memisahkan item
+  NOO/geo-tag per tab.
+- Regresi `stage3_field_audit_test` (5 test) dan `responsive_ui_test` (13 test) tetap lulus;
+  test NOO/geo disesuaikan karena upload foto kini melalui repository.
+
+Validasi: `flutter analyze` bersih (0 issue); **171 test Flutter lulus** (`flutter test`).
+
+### Langkah uji manual di HP
+
+1. Login sales, buat pengajuan NOO dan geo-tag saat online; buka menu **Pengajuan Saya** dan
+   pastikan keduanya muncul di tab **NOO**/**Geo Tag** dengan status `Pending`.
+2. Di Desk, setujui salah satu dan tolak yang lain dengan catatan review; tarik untuk refresh di
+   HP dan pastikan status serta catatan review tampil.
+3. Pastikan sales lain tidak melihat pengajuan sales ini (server memfilter berdasarkan Sales
+   Person).
+4. Aktifkan mode pesawat, buat pengajuan NOO baru (foto wajib) dan geo-tag; pastikan dialog
+   `Tersimpan Offline` muncul dan item berstatus `Menunggu sinkron` di **Pengajuan Saya**.
+5. Matikan mode pesawat dan sinkronkan; pastikan foto terunggah lebih dulu, item berpindah dari
+   **Antrean Offline** ke daftar server dengan status `Pending`, dan tidak ada duplikat.
+6. Uji layar pada layar sempit 320 dp dengan ukuran teks 1.5: tab, chip status, dan catatan review
+   tidak terpotong/overflow.
+
+### Rollback
+
+- Revert perubahan Flutter Tahap 3. Antrean offline NOO/geo-tag yang belum terkirim tetap tersimpan
+  di perangkat (tidak dihapus) dan dapat dikirim ulang setelah server lama terpasang; jangan
+  membersihkan data aplikasi selama antrean aktif. Cache daftar pengajuan boleh dibiarkan.

@@ -10,6 +10,7 @@ import '../models/outlet_history.dart';
 import '../models/sales_order.dart';
 import '../models/sfa_config.dart';
 import '../models/stock.dart';
+import '../models/submission.dart';
 import '../models/supervision.dart';
 import '../models/sync.dart';
 import '../models/today_route.dart';
@@ -98,6 +99,32 @@ class SfaApi {
 
   Future<Map<String, dynamic>> createGeoTag(Map<String, dynamic> payload) async =>
       _map(await client.postData('outlet.create_geo_tag', data: payload));
+
+  Future<List<SubmissionItem>> outletRequestList({
+    String? status,
+    int limit = 50,
+  }) async {
+    final data = await client.getData(
+      'outlet.request_list',
+      query: {'status': status, 'limit': limit},
+    );
+    return asList(data)
+        .map((e) => SubmissionItem.fromOutletRequestJson(_map(e)))
+        .toList();
+  }
+
+  Future<List<SubmissionItem>> geoTagList({
+    String? status,
+    int limit = 50,
+  }) async {
+    final data = await client.getData(
+      'outlet.geo_tag_list',
+      query: {'status': status, 'limit': limit},
+    );
+    return asList(data)
+        .map((e) => SubmissionItem.fromGeoTagJson(_map(e)))
+        .toList();
+  }
 
   // ----------------------------------------------------------------- route
   Future<TodayRoute> todayRoute() async =>

@@ -260,6 +260,11 @@ class _HomeMenuGrid extends StatelessWidget {
         onTap: () => context.push('/outlet-new'),
       ),
       (
+        label: 'Pengajuan Saya',
+        icon: Icons.fact_check_outlined,
+        onTap: () => context.push('/submissions'),
+      ),
+      (
         label: 'Cek Stok',
         icon: Icons.inventory_2_outlined,
         onTap: () => context.push('/stock'),

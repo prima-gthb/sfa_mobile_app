@@ -11,9 +11,9 @@ import '../../core/geo/location_guard.dart';
 import '../../core/geo/location_service.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/network/api_exception.dart';
-import '../../core/providers.dart';
 import '../../core/utils/format.dart';
 import 'outlet_providers.dart';
+import '../sync/sync_controller.dart';
 import 'outlet_repository.dart';
 import '../../core/theme/app_tokens.dart';
 
@@ -92,35 +92,37 @@ class _GeoTagScreenState extends ConsumerState<GeoTagScreen> {
       _error = null;
     });
     try {
-      String? photoUrl;
-      if (_photo != null) {
-        photoUrl = await ref.read(apiClientProvider).uploadFile(
-              _photo!,
-              filename: 'geotag_$_uuid.jpg',
-            );
-      }
       final deviceId = await ref.read(deviceIdProvider.future);
-      final result = await ref.read(outletRepositoryProvider).createGeoTag({
-        'uuid': _uuid,
-        'customer': widget.customer,
-        'latitude': location.latitude,
-        'longitude': location.longitude,
-        'accuracy': location.accuracy,
-        'device_time': location.timestamp.toIso8601String(),
-        'is_mock_location': location.isMocked ? 1 : 0,
-        'device_id': deviceId,
-        'app_version': AppConfig.appVersion,
-        'request_type': _requestType,
-        if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
-        'photo': ?photoUrl,
-      });
+      final result = await ref
+          .read(outletRepositoryProvider)
+          .createGeoTag(
+            {
+              'uuid': _uuid,
+              'customer': widget.customer,
+              'latitude': location.latitude,
+              'longitude': location.longitude,
+              'accuracy': location.accuracy,
+              'device_time': location.timestamp.toIso8601String(),
+              'is_mock_location': location.isMocked ? 1 : 0,
+              'device_id': deviceId,
+              'app_version': AppConfig.appVersion,
+              'request_type': _requestType,
+              if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
+            },
+            photoBytes: _photo,
+            attachmentName: _photo == null ? null : 'geotag_$_uuid.jpg',
+          );
+      await ref.read(syncControllerProvider.notifier).notifyLocalChange();
       if (!mounted) return;
+      final queued = result['queued'] == true;
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Usulan Geo-tag Terkirim'),
+          title: Text(queued ? 'Tersimpan Offline' : 'Usulan Geo-tag Terkirim'),
           content: Text(
-            'Usulan ${result['name'] ?? ''} menunggu persetujuan Sales Manager.',
+            queued
+                ? 'Usulan geo-tag menunggu sinkronisasi. Pantau di menu Pengajuan Saya.'
+                : 'Usulan ${result['name'] ?? ''} menunggu persetujuan Sales Manager.',
           ),
           actions: [
             FilledButton(

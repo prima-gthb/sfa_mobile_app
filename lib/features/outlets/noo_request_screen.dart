@@ -10,7 +10,7 @@ import '../../core/geo/location_guard.dart';
 import '../../core/geo/location_service.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/network/api_exception.dart';
-import '../../core/providers.dart';
+import '../sync/sync_controller.dart';
 import 'outlet_repository.dart';
 import '../../core/theme/app_tokens.dart';
 
@@ -115,13 +115,6 @@ class _NooRequestScreenState extends ConsumerState<NooRequestScreen> {
       _error = null;
     });
     try {
-      String? photoUrl;
-      if (_photo != null) {
-        photoUrl = await ref.read(apiClientProvider).uploadFile(
-              _photo!,
-              filename: 'noo_$_uuid.jpg',
-            );
-      }
       final deviceId = await ref.read(deviceIdProvider.future);
       final payload = <String, dynamic>{
         'uuid': _uuid,
@@ -142,17 +135,25 @@ class _NooRequestScreenState extends ConsumerState<NooRequestScreen> {
         if (_city.text.trim().isNotEmpty) 'city': _city.text.trim(),
         if (_pincode.text.trim().isNotEmpty) 'pincode': _pincode.text.trim(),
         if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
-        'photo': ?photoUrl,
       };
-      final result =
-          await ref.read(outletRepositoryProvider).createRequest(payload);
+      final result = await ref
+          .read(outletRepositoryProvider)
+          .createRequest(
+            payload,
+            photoBytes: _photo,
+            attachmentName: 'noo_$_uuid.jpg',
+          );
+      await ref.read(syncControllerProvider.notifier).notifyLocalChange();
       if (!mounted) return;
+      final queued = result['queued'] == true;
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Permintaan Terkirim'),
+          title: Text(queued ? 'Tersimpan Offline' : 'Permintaan Terkirim'),
           content: Text(
-            'Permintaan outlet baru ${result['name'] ?? ''} menunggu persetujuan Sales Manager.',
+            queued
+                ? 'Permintaan outlet baru menunggu sinkronisasi. Pantau di menu Pengajuan Saya.'
+                : 'Permintaan outlet baru ${result['name'] ?? ''} menunggu persetujuan Sales Manager.',
           ),
           actions: [
             FilledButton(
