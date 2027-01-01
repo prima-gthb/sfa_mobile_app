@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/db/app_database.dart';
 import '../../core/models/sales_order.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../sync/outbox_policy.dart';
@@ -22,7 +23,7 @@ class OrdersScreen extends ConsumerWidget {
     final error = report.networkError;
     if (error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), backgroundColor: Colors.red.shade700),
+        SnackBar(content: Text(error), backgroundColor: AppTokens.danger),
       );
     } else if (report.entriesProcessed == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -63,76 +64,110 @@ class OrdersScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        syncState.syncing
-                            ? Icons.sync
-                            : Icons.cloud_done_outlined,
-                        color: syncState.lastError != null
-                            ? Colors.orange.shade800
-                            : null,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: syncState.lastError != null
+                              ? AppTokens.warningSoft
+                              : AppTokens.primarySoft,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: syncState.lastError != null
+                                ? AppTokens.warningBorder
+                                : AppTokens.primaryBorder,
+                          ),
+                        ),
+                        child: Icon(
                           syncState.syncing
-                              ? 'Menyinkronkan...'
-                              : 'Sinkronisasi Offline',
-                          style: theme.textTheme.titleMedium,
+                              ? Icons.sync
+                              : Icons.cloud_done_outlined,
+                          size: 18,
+                          color: syncState.lastError != null
+                              ? AppTokens.warning
+                              : AppTokens.primaryDark,
                         ),
                       ),
-                      FilledButton.icon(
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              syncState.syncing
+                                  ? 'Menyinkronkan...'
+                                  : 'Sinkronisasi Offline',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              'Pull ${formatDateTime(syncState.lastPullAt)} • '
+                              'Push ${formatDateTime(syncState.lastPushAt)}',
+                              style: theme.textTheme.bodySmall,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
                         key: const Key('syncNowButton'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          textStyle: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                         onPressed: syncState.syncing
                             ? null
                             : () => _syncNow(context, ref),
-                        icon: const Icon(Icons.sync),
-                        label: const Text('Sinkron'),
+                        child: const Text('Sinkron'),
                       ),
                     ],
                   ),
                   if (syncState.syncing) ...[
-                    const SizedBox(height: 8),
-                    const LinearProgressIndicator(),
+                    const SizedBox(height: 10),
+                    const LinearProgressIndicator(minHeight: 3),
                   ],
-                  const SizedBox(height: 8),
-                  Text(
-                    'Pull terakhir: ${formatDateTime(syncState.lastPullAt)} • '
-                    'Push terakhir: ${formatDateTime(syncState.lastPushAt)}',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
                       StatusChip(
                         label: 'Pending ${syncState.pendingCount}',
-                        color: Colors.blueGrey,
+                        tone: AppStatusTone.neutral,
                       ),
                       StatusChip(
                         label: 'Gagal ${syncState.failedCount}',
-                        color: Colors.red,
+                        tone: AppStatusTone.danger,
                       ),
                       StatusChip(
                         label: 'Konflik ${syncState.conflictCount}',
-                        color: Colors.deepOrange,
+                        tone: AppStatusTone.orange,
                       ),
                       StatusChip(
                         label: 'Review ${syncState.reviewCount}',
-                        color: Colors.amber.shade800,
+                        tone: AppStatusTone.warning,
                       ),
                     ],
                   ),
                   if (syncState.lastError != null) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(
                       friendlySyncErrorMessage(
                         status: 'failed',
                         technical: syncState.lastError,
                       ),
-                      style: TextStyle(
-                        color: Colors.red.shade700,
-                        fontSize: 12,
+                      style: const TextStyle(
+                        color: AppTokens.danger,
+                        fontSize: 11.5,
+                        height: 1.4,
                       ),
                     ),
                   ],
@@ -151,13 +186,11 @@ class OrdersScreen extends ConsumerWidget {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Text(
-                      'Antrean Sinkronisasi (${pending.length})',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                  SectionHeader(
+                    title: 'Antrean Sinkronisasi (${pending.length})',
+                    trailing: StatusChip(
+                      label: '${pending.length}',
+                      tone: AppStatusTone.neutral,
                     ),
                   ),
                   for (final entry in pending) _OutboxTile(entry: entry),
@@ -165,15 +198,7 @@ class OrdersScreen extends ConsumerWidget {
               );
             },
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(
-              'Order Saya',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
+          const SectionHeader(title: 'Order Saya'),
           ordersAsync.when(
             loading: () => const Padding(
               padding: EdgeInsets.all(24),
@@ -211,42 +236,89 @@ class _OrderTile extends StatelessWidget {
 
   final SalesOrder order;
 
+  AppStatusTone _tone() {
+    if (order.isClosed) return AppStatusTone.neutral;
+    if (order.isDraft) return AppStatusTone.warning;
+    return AppStatusTone.info;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final statusColor = order.isClosed
-        ? Colors.blueGrey
+    final tone = _tone();
+    final icon = order.isClosed
+        ? Icons.lock_outline
         : order.isDraft
-        ? Colors.orange
-        : Colors.green;
+        ? Icons.edit_note
+        : Icons.receipt_long_outlined;
     return Card(
-      child: ListTile(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
         onTap: () => context.push('/order/${Uri.encodeComponent(order.name)}'),
-        leading: CircleAvatar(
-          backgroundColor: statusColor.withValues(alpha: 0.15),
-          child: Icon(
-            order.isClosed
-                ? Icons.lock_outline
-                : order.isDraft
-                ? Icons.edit_note
-                : Icons.receipt_long_outlined,
-            color: statusColor,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: tone.background,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: tone.border),
+                ),
+                child: Icon(icon, size: 18, color: tone.foreground),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      order.customerName ?? order.customer,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppTokens.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        order.name,
+                        if (order.workflowState != null) order.workflowState!,
+                      ].join(' • '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  StatusChip(
+                    label: order.isDraft ? 'Draft' : (order.status ?? '-'),
+                    tone: tone,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    formatMoney(order.displayTotal, currency: order.currency),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.text,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        title: Text(
-          order.customerName ?? order.customer,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          [
-            order.name,
-            order.status ?? '-',
-            if (order.workflowState != null) order.workflowState!,
-            formatMoney(order.displayTotal, currency: order.currency),
-          ].join(' • '),
-        ),
-        trailing: order.isDraft
-            ? const StatusChip(label: 'Draft', color: Colors.orange)
-            : StatusChip(label: order.status ?? '-', color: statusColor),
       ),
     );
   }
@@ -508,13 +580,13 @@ class _OutboxTile extends ConsumerWidget {
     final isHeld =
         entry.status == 'pending' &&
         (entry.lastError?.startsWith('Ditahan:') ?? false);
-    final color = isHeld
-        ? Colors.deepOrange
+    final tone = isHeld
+        ? AppStatusTone.orange
         : switch (entry.status) {
-            'conflict' => Colors.deepOrange,
-            'failed' => Colors.red,
-            'review' => Colors.amber.shade800,
-            _ => Colors.blueGrey,
+            'conflict' => AppStatusTone.orange,
+            'failed' => AppStatusTone.danger,
+            'review' => AppStatusTone.warning,
+            _ => AppStatusTone.neutral,
           };
     final statusLabel = isHeld
         ? 'Ditahan'
@@ -528,31 +600,76 @@ class _OutboxTile extends ConsumerWidget {
         entry.status == 'conflict' ||
         (entry.conflictJson != null && entry.conflictJson!.isNotEmpty);
     final printAction = _printAction(context);
+    final compactOutlined = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
+    );
+    final compactText = TextButton.styleFrom(
+      minimumSize: const Size(0, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
+    );
     return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      color: tone == AppStatusTone.neutral
+          ? AppTokens.surface
+          : tone.background,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+        side: BorderSide(
+          color: tone == AppStatusTone.neutral ? AppTokens.border : tone.border,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(switch (entry.status) {
-                  'conflict' => Icons.compare_arrows,
-                  'failed' => Icons.error_outline,
-                  'review' => Icons.warning_amber_rounded,
-                  _ => Icons.schedule_send,
-                }, color: color),
-                const SizedBox(width: 8),
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: tone == AppStatusTone.neutral
+                        ? AppTokens.neutralSoft
+                        : AppTokens.surface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: tone == AppStatusTone.neutral
+                          ? AppTokens.border
+                          : tone.border,
+                    ),
+                  ),
+                  child: Icon(
+                    switch (entry.status) {
+                      'conflict' => Icons.compare_arrows,
+                      'failed' => Icons.error_outline,
+                      'review' => Icons.warning_amber_rounded,
+                      _ => Icons.schedule_send,
+                    },
+                    size: 17,
+                    color: tone.foreground,
+                  ),
+                ),
+                const SizedBox(width: 9),
                 Expanded(
                   child: Text(
                     _title(payload),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.text,
+                    ),
                   ),
                 ),
-                StatusChip(label: statusLabel, color: color),
+                const SizedBox(width: 6),
+                StatusChip(label: statusLabel, tone: tone),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Text(
               [
                 'Percobaan: ${entry.attempts}',
@@ -570,26 +687,34 @@ class _OutboxTile extends ConsumerWidget {
             ),
             ?printAction,
             if (entry.lastError != null && entry.lastError!.isNotEmpty) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 5),
               Text(
                 friendlySyncErrorMessage(
                   status: entry.status,
                   technical: entry.lastError,
                 ),
-                style: TextStyle(color: color, fontSize: 12),
+                style: TextStyle(
+                  color: tone == AppStatusTone.neutral
+                      ? AppTokens.danger
+                      : tone.foreground,
+                  fontSize: 11.5,
+                  height: 1.4,
+                ),
               ),
               Theme(
-                data: Theme.of(context)
-                    .copyWith(dividerColor: Colors.transparent),
+                data: Theme.of(
+                  context,
+                ).copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   childrenPadding: EdgeInsets.zero,
                   dense: true,
-                  title: Text(
+                  title: const Text(
                     'Detail teknis',
                     style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.primary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppTokens.primaryDark,
                     ),
                   ),
                   children: [
@@ -597,21 +722,34 @@ class _OutboxTile extends ConsumerWidget {
                       alignment: Alignment.centerLeft,
                       child: SelectableText(
                         entry.lastError!,
-                        style: TextStyle(color: color, fontSize: 12),
+                        style: TextStyle(
+                          color: tone == AppStatusTone.neutral
+                              ? AppTokens.danger
+                              : tone.foreground,
+                          fontSize: 11.5,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ],
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Wrap(
-              spacing: 4,
-              runSpacing: 4,
+              spacing: 5,
+              runSpacing: 5,
               children: [
                 if (showUseServer)
                   FilledButton.tonal(
                     key: Key('useServerData-${entry.opUuid}'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      textStyle: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                     onPressed: () => _confirmUseServer(context, controller),
                     child: const Text('Gunakan Data Server'),
                   ),
@@ -619,6 +757,7 @@ class _OutboxTile extends ConsumerWidget {
                     entry.serverName != null &&
                     entry.opType == 'sales_order')
                   OutlinedButton(
+                    style: compactOutlined,
                     onPressed: () => context.push(
                       '/order/${Uri.encodeComponent(entry.serverName!)}',
                     ),
@@ -626,6 +765,7 @@ class _OutboxTile extends ConsumerWidget {
                   ),
                 OutlinedButton(
                   key: Key('retry-${entry.opUuid}'),
+                  style: compactOutlined,
                   onPressed: () => _runAction(
                     context,
                     () => controller.retryEntry(entry.opUuid),
@@ -635,12 +775,14 @@ class _OutboxTile extends ConsumerWidget {
                 if (entry.status != 'review')
                   OutlinedButton(
                     key: Key('markReview-${entry.opUuid}'),
+                    style: compactOutlined,
                     onPressed: () => _confirmReview(context, controller),
                     child: const Text('Perlu Review'),
                   ),
                 if (canDiscardOutboxEntry(entry.opType))
                   TextButton(
                     key: Key('discard-${entry.opUuid}'),
+                    style: compactText,
                     onPressed: () => _confirmDiscard(context, controller),
                     child: const Text('Buang'),
                   ),

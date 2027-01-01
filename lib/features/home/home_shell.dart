@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/config_providers.dart';
 import '../../core/models/user_profile.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../attendance/attendance_providers.dart';
@@ -56,36 +57,42 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           const ProfileScreen(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.today_outlined),
-            selectedIcon: Icon(Icons.today),
-            label: 'Hari Ini',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront),
-            label: 'Outlet',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.place_outlined),
-            selectedIcon: Icon(Icons.place),
-            label: 'Kunjungan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Order',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profil',
-          ),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: AppTokens.surface,
+          border: Border(top: BorderSide(color: AppTokens.border)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: (index) => setState(() => _index = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.today_outlined),
+              selectedIcon: Icon(Icons.today),
+              label: 'Hari Ini',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.storefront_outlined),
+              selectedIcon: Icon(Icons.storefront),
+              label: 'Outlet',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.place_outlined),
+              selectedIcon: Icon(Icons.place),
+              label: 'Kunjungan',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.receipt_long_outlined),
+              selectedIcon: Icon(Icons.receipt_long),
+              label: 'Order',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: 'Profil',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -108,21 +115,25 @@ class HomeTab extends ConsumerWidget {
         padding: const EdgeInsets.only(bottom: 24),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Halo, ${profile?.fullName ?? 'Salesman'}',
                   style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 if (profile?.salesPerson != null)
-                  Text(
-                    'Sales Person: ${profile!.salesPerson}'
-                    '${profile.company != null ? ' • ${profile.company}' : ''}',
-                    style: theme.textTheme.bodySmall,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Sales Person: ${profile!.salesPerson}'
+                      '${profile.company != null ? ' • ${profile.company}' : ''}',
+                      style: theme.textTheme.bodySmall,
+                    ),
                   ),
               ],
             ),
@@ -156,29 +167,76 @@ class _ActiveVisitCard extends ConsumerWidget {
       data: (visit) {
         if (visit == null) return const SizedBox.shrink();
         return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Card(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Container(
             key: const Key('activeVisitCard'),
-            color: Colors.orange.shade50,
-            child: ListTile(
-              leading: const Icon(Icons.place, color: Colors.deepOrange),
-              title: Text(
-                'Kunjungan aktif: ${visit.customerName ?? visit.customer ?? visit.name}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                [
-                  'Check-in ${formatDateTime(visit.checkinTime)}',
-                  visit.status ?? 'Checked In',
-                ].join(' • '),
-              ),
-              trailing: FilledButton(
-                key: const Key('activeVisitCheckoutButton'),
-                onPressed: () => context.push(
-                  '/visit/${Uri.encodeComponent(visit.name)}',
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppTokens.primarySoft,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: AppTokens.primaryBorder),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: AppTokens.primarySoftStrong,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTokens.primaryBorder),
+                  ),
+                  child: const Icon(
+                    Icons.place_outlined,
+                    size: 18,
+                    color: AppTokens.primaryDark,
+                  ),
                 ),
-                child: const Text('Check-out'),
-              ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Kunjungan aktif: ${visit.customerName ?? visit.customer ?? visit.name}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTokens.text,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          'Check-in ${formatDateTime(visit.checkinTime)}',
+                          visit.status ?? 'Checked In',
+                        ].join(' • '),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: const Key('activeVisitCheckoutButton'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: () => context.push(
+                    '/visit/${Uri.encodeComponent(visit.name)}',
+                  ),
+                  child: const Text('Check-out'),
+                ),
+              ],
             ),
           ),
         );
@@ -250,7 +308,7 @@ class _HomeMenuGrid extends StatelessWidget {
         } else {
           columns = 3;
         }
-        final tileHeight = textScale >= 1.5 ? 120.0 : 104.0;
+        final tileHeight = textScale >= 1.5 ? 112.0 : 94.0;
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: GridView.builder(
@@ -268,14 +326,14 @@ class _HomeMenuGrid extends StatelessWidget {
               return Card(
                 margin: EdgeInsets.zero,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppTokens.radiusCard),
                   onTap: item.onTap,
                   child: Padding(
                     padding: const EdgeInsets.all(8),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(item.icon, size: 28),
+                        Icon(item.icon, size: 23, color: AppTokens.textMuted),
                         const SizedBox(height: 6),
                         Flexible(
                           child: Text(
@@ -286,7 +344,11 @@ class _HomeMenuGrid extends StatelessWidget {
                             style: Theme.of(context)
                                 .textTheme
                                 .bodySmall
-                                ?.copyWith(fontWeight: FontWeight.w600),
+                                ?.copyWith(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppTokens.text,
+                                ),
                           ),
                         ),
                       ],
@@ -374,7 +436,7 @@ class _TodayRouteSection extends ConsumerWidget {
                           child: const Text('Lanjutkan'),
                         )
                       : stop.hasCompletedVisit
-                          ? const Icon(Icons.check_circle, color: Colors.green)
+                          ? const Icon(Icons.check_circle, color: AppTokens.success)
                           : FilledButton(
                               onPressed: () => context.push(
                                 '/checkin/${Uri.encodeComponent(stop.customer)}',

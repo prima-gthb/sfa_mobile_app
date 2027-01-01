@@ -11,6 +11,7 @@ import '../../core/utils/format.dart';
 import '../../core/widgets/barcode_scanner_screen.dart';
 import '../../core/widgets/common.dart';
 import 'stock_repository.dart';
+import '../../core/theme/app_tokens.dart';
 
 class StockSearchScreen extends ConsumerStatefulWidget {
   const StockSearchScreen({
@@ -170,6 +171,7 @@ class _StockSearchScreenState extends ConsumerState<StockSearchScreen> {
             InfoBanner(
               text: 'Data offline — sinkron terakhir ${formatDateTime(result.syncedAt)}',
               icon: Icons.cloud_off_outlined,
+              tone: AppStatusTone.warning,
             ),
           if (result != null &&
               result.fromCache &&
@@ -282,7 +284,7 @@ class _StockItemTile extends StatelessWidget {
               const SizedBox(height: 4),
               const Align(
                 alignment: Alignment.centerLeft,
-                child: StatusChip(label: 'Nonaktif', color: Colors.red),
+                child: StatusChip(label: 'Nonaktif', color: AppTokens.danger),
               ),
             ],
             if (price != null) ...[
@@ -323,10 +325,10 @@ class _StockItemTile extends StatelessWidget {
                           (rule.discountPercentage > 0
                               ? 'Promo ${formatPercent(rule.discountPercentage)}'
                               : 'Promo'),
-                      color: Colors.deepOrange,
+                      color: AppTokens.orange,
                     ),
                   if (item.promo.freeItems.isNotEmpty)
-                    const StatusChip(label: 'Bonus item', color: Colors.purple),
+                    const StatusChip(label: 'Bonus item', color: AppTokens.primaryDark),
                 ],
               ),
             ],
@@ -335,7 +337,7 @@ class _StockItemTile extends StatelessWidget {
         trailing: pickMode
             ? Icon(
                 item.disabled ? Icons.block : Icons.add_circle_outline,
-                color: item.disabled ? Colors.grey : null,
+                color: item.disabled ? AppTokens.textSubtle : null,
               )
             : const Icon(Icons.chevron_right),
       ),
@@ -421,7 +423,7 @@ class _StockItemDetailSheetState extends ConsumerState<StockItemDetailSheet> {
                   ),
                 ),
                 if (_item.disabled)
-                  const StatusChip(label: 'Nonaktif', color: Colors.red),
+                  const StatusChip(label: 'Nonaktif', color: AppTokens.danger),
               ],
             ),
             Text('${_item.itemCode} • ${_item.stockUom ?? '-'}'),
@@ -528,7 +530,7 @@ class _StockItemDetailSheetState extends ConsumerState<StockItemDetailSheet> {
                       Text(
                         'Diskon ${formatPercent(price.discountPercentage)} '
                         '(${formatMoney(price.discountAmount, currency: price.currency)})',
-                        style: const TextStyle(fontSize: 12, color: Colors.deepOrange),
+                        style: const TextStyle(fontSize: 12, color: AppTokens.orange),
                       ),
                     if (price != null && price.priceList != null)
                       Text(
@@ -542,7 +544,7 @@ class _StockItemDetailSheetState extends ConsumerState<StockItemDetailSheet> {
             if (_item.promo.hasPromo) ...[
               const SizedBox(height: 8),
               Card(
-                color: Colors.deepOrange.shade50,
+                color: AppTokens.orangeSoft,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(
@@ -550,7 +552,7 @@ class _StockItemDetailSheetState extends ConsumerState<StockItemDetailSheet> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.local_offer, size: 18, color: Colors.deepOrange.shade800),
+                          Icon(Icons.local_offer, size: 18, color: AppTokens.orange),
                           const SizedBox(width: 6),
                           Text('Promo aktif', style: theme.textTheme.titleSmall),
                         ],
@@ -608,7 +610,7 @@ class _StockItemDetailSheetState extends ConsumerState<StockItemDetailSheet> {
                             'Reserved ${formatQty(row.reservedQty)} ${stock.uom ?? ''}',
                           ),
                           trailing: row.isVehicle
-                              ? const StatusChip(label: 'Kendaraan', color: Colors.blueGrey)
+                              ? const StatusChip(label: 'Kendaraan', color: AppTokens.textMuted)
                               : null,
                         ),
                     ],

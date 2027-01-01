@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/sales_order.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import 'order_pdf_service.dart';
@@ -99,12 +100,12 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
+        SnackBar(content: Text(e.message), backgroundColor: AppTokens.danger),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString()), backgroundColor: Colors.red.shade700),
+        SnackBar(content: Text(e.toString()), backgroundColor: AppTokens.danger),
       );
     } finally {
       if (mounted) setState(() => _busyAction = null);
@@ -123,14 +124,14 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
+        SnackBar(content: Text(e.message), backgroundColor: AppTokens.danger),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal menyiapkan PDF: $e'),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: AppTokens.danger,
         ),
       );
     } finally {
@@ -145,10 +146,10 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
     final result = outcome.result;
     final order = result.order;
     final statusColor = order.isClosed
-        ? Colors.blueGrey
+        ? AppTokens.textMuted
         : order.isDraft
-            ? Colors.orange
-            : Colors.green;
+            ? AppTokens.warning
+            : AppTokens.success;
     final busy = _busyAction != null || _sharingPdf;
     return RefreshIndicator(
       onRefresh: () async {
@@ -162,6 +163,7 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
             InfoBanner(
               text: 'Data cache — sinkron terakhir ${formatDateTime(outcome.syncedAt)}',
               icon: Icons.cloud_off_outlined,
+              tone: AppStatusTone.warning,
             ),
           if (order.workflowState == 'Menunggu Persetujuan')
             const InfoBanner(
@@ -173,6 +175,7 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
               text:
                   'Order memerlukan persetujuan eskalasi Sales Manager karena limit piutang, invoice overdue, atau indikasi pisah nota.',
               icon: Icons.priority_high_outlined,
+              tone: AppStatusTone.warning,
             ),
           if (order.requiresEscalation &&
               order.workflowState != 'Menunggu Persetujuan Eskalasi')
@@ -180,11 +183,13 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
               text:
                   'Order ditandai eskalasi. Saat diajukan, persetujuan harus dilakukan Sales Manager di Desk.',
               icon: Icons.warning_amber_outlined,
+              tone: AppStatusTone.warning,
             ),
           if (order.workflowState == 'Ditolak')
             const InfoBanner(
               text: 'Order ditolak. Perbaiki draft lalu ajukan kembali.',
               icon: Icons.report_problem_outlined,
+              tone: AppStatusTone.danger,
             ),
           Card(
             child: Padding(
@@ -221,17 +226,17 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
                         color: statusColor,
                       ),
                       if (order.workflowState != null)
-                        StatusChip(label: order.workflowState!, color: Colors.indigo),
+                        StatusChip(label: order.workflowState!, color: AppTokens.primaryDark),
                       if (order.requiresEscalation)
                         const StatusChip(
                           label: 'Eskalasi',
-                          color: Colors.deepOrange,
+                          color: AppTokens.orange,
                         ),
                       if (order.customSfaUuid != null)
                         StatusChip(
                           label:
                               'UUID ${order.customSfaUuid!.substring(0, order.customSfaUuid!.length.clamp(0, 8))}',
-                          color: Colors.blueGrey,
+                          color: AppTokens.textMuted,
                         ),
                     ],
                   ),
@@ -313,7 +318,7 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
                           onPressed: busy ? null : () => _runWorkflow(action),
                           style: action.action == 'Tolak'
                               ? FilledButton.styleFrom(
-                                  backgroundColor: Colors.red.shade700,
+                                  backgroundColor: AppTokens.danger,
                                 )
                               : null,
                           icon: _busyAction == action.action
@@ -369,7 +374,7 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
             ),
           if (result.warnings.isNotEmpty)
             Card(
-              color: Colors.orange.shade50,
+              color: AppTokens.warningSoft,
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
@@ -377,7 +382,7 @@ class _OrderDetailContentState extends ConsumerState<_OrderDetailContent> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.warning_amber_rounded, color: Colors.orange.shade800),
+                        const Icon(Icons.warning_amber_rounded, color: AppTokens.warning),
                         const SizedBox(width: 6),
                         Text(
                           'Peringatan',

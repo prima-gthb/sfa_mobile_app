@@ -10,6 +10,7 @@ import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../sync/sync_controller.dart';
 import 'expense_providers.dart';
+import '../../core/theme/app_tokens.dart';
 
 class ExpenseScreen extends ConsumerStatefulWidget {
   const ExpenseScreen({super.key});
@@ -365,9 +366,9 @@ class _ClaimsSection extends ConsumerWidget {
                   trailing: StatusChip(
                     label: claim.approvalStatus ?? claim.status ?? '-',
                     color: claim.pendingSync
-                        ? Colors.orange
+                        ? AppTokens.warning
                         : claim.isApproved
-                        ? Colors.green
+                        ? AppTokens.success
                         : null,
                   ),
                 ),

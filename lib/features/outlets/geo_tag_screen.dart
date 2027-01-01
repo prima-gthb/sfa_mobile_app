@@ -15,6 +15,7 @@ import '../../core/providers.dart';
 import '../../core/utils/format.dart';
 import 'outlet_providers.dart';
 import 'outlet_repository.dart';
+import '../../core/theme/app_tokens.dart';
 
 class GeoTagScreen extends ConsumerStatefulWidget {
   const GeoTagScreen({super.key, required this.customer});
@@ -225,7 +226,7 @@ class _GeoTagScreenState extends ConsumerState<GeoTagScreen> {
                       padding: EdgeInsets.only(top: 4),
                       child: Text(
                         'Mock location terdeteksi — akan ditolak server.',
-                        style: TextStyle(color: Colors.red, fontSize: 12),
+                        style: TextStyle(color: AppTokens.danger, fontSize: 12),
                       ),
                     ),
                   const SizedBox(height: 8),

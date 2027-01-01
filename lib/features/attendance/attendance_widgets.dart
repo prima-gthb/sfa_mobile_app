@@ -5,6 +5,7 @@ import '../../core/config_providers.dart';
 import '../../core/geo/location_service.dart';
 import '../../core/models/attendance.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/utils/format.dart';
 import '../location/location_consent_card.dart';
 import 'attendance_actions.dart';
@@ -47,7 +48,7 @@ class _AttendanceActionPanelState extends ConsumerState<AttendanceActionPanel> {
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
+      SnackBar(content: Text(message), backgroundColor: AppTokens.danger),
     );
   }
 
@@ -100,21 +101,51 @@ class _AttendanceActionPanelState extends ConsumerState<AttendanceActionPanel> {
       children: [
         Row(
           children: [
-            Icon(
-              status.clockedIn ? Icons.how_to_reg : Icons.person_pin_circle_outlined,
-              color: status.clockedIn ? Colors.green.shade700 : null,
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: status.clockedIn
+                    ? AppTokens.successSoft
+                    : AppTokens.neutralSoft,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: status.clockedIn
+                      ? AppTokens.successBorder
+                      : AppTokens.border,
+                ),
+              ),
+              child: Icon(
+                status.clockedIn
+                    ? Icons.how_to_reg
+                    : Icons.person_pin_circle_outlined,
+                size: 18,
+                color: status.clockedIn
+                    ? AppTokens.success
+                    : AppTokens.textMuted,
+              ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                status.clockedIn ? 'Sedang Bekerja' : 'Belum Absen Masuk',
-                style: Theme.of(context).textTheme.titleMedium,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    status.clockedIn ? 'Sedang Bekerja' : 'Belum Absen Masuk',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(subtitle),
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,

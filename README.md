@@ -882,3 +882,32 @@ rollback) ada di README backend `sfa_mobile`.
 Rollback Flutter: revert perubahan Tahap 5. Entri yang tertahan berstatus `pending` dengan
 `lastError` `Ditahan:` tetap aman di perangkat dan akan dicoba ulang saat sinkron berikutnya;
 jangan bersihkan data aplikasi selama antrean masih aktif.
+
+## Desain Frappe UI
+
+Penyesuaian tampilan Flutter agar mengikuti gaya Frappe UI:
+
+- Fondasi token baru di `lib/core/theme/app_tokens.dart`: palet netral `#F8F8F8`/putih,
+  border hairline `#E2E2E2`, biru aksen `#0C8EF8`, warna semantik sukses/peringatan/oranye/bahaya,
+  radius 6/8/10/14, serta `AppStatusTone`.
+- `lib/core/theme/app_theme.dart` memetakan token ke Material 3: AppBar putih ber-border bawah,
+  card datar ber-border tipis, input putih radius 8 dengan focus ring biru, tombol utama biru,
+  tombol sekunder outlined, NavigationBar putih dengan indikator biru lembut, TabBar, chip,
+  segmented button, dialog, bottom sheet, snackbar, switch/checkbox/radio, progress, dan tipografi
+  yang lebih rapat.
+- `lib/core/widgets/common.dart`: `StatusChip` menjadi badge lembut tanpa border tebal dengan
+  varian semantik; `InfoBanner` menjadi alert rounded dengan tone/opsional judul; `MetricCard`
+  datar dan netral; ditambah `SectionHeader`.
+- `lib/core/widgets/form_controls.dart`: `BottomActionBar` tanpa elevation, putih dengan border
+  atas hairline; field mengikuti tema input baru.
+- Layar utama disesuaikan: HomeShell/beranda (kartu kunjungan aktif biru lembut, tile menu datar,
+  bottom navigation bergaya Frappe), Order (panel sinkronisasi ringkas, badge status semantik,
+  daftar order dan kartu antrean dengan tone `Ditahan`/`Perlu Review`/`Gagal`), Login (kartu
+  terpusat), Profil, Daftar/Detail Kunjungan, Outlet, Billing, Detail Order, Form Order, serta
+  warna hardcoded di layar lain diganti token semantik.
+
+Validasi: `flutter analyze` bersih (0 issue); **158 test Flutter lulus** (`flutter test`), termasuk
+audit responsif 320/360/412/840 dp skala 1.0/1.5.
+
+Rollback: revert perubahan desain di Flutter. Tidak ada perubahan skema database, API, atau
+perilaku antrean offline.

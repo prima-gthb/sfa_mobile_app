@@ -7,6 +7,7 @@ import '../../core/models/supervision.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import 'dashboard_providers.dart';
+import '../../core/theme/app_tokens.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -118,14 +119,14 @@ class _DashboardContent extends StatelessWidget {
                   formatMoney(summary.actualAmount, currency: 'IDR'),
                   'Invoice ${formatMoney(summary.salesInvoiceAmount, currency: 'IDR')}',
                   Icons.trending_up,
-                  Colors.green,
+                  AppTokens.success,
                 ),
                 (
                   'Piutang',
                   formatMoney(summary.outstandingAmount, currency: 'IDR'),
                   'SO belum tertagih ${formatMoney(summary.orderUnbilledAmount, currency: 'IDR')}',
                   Icons.account_balance_wallet_outlined,
-                  Colors.orange,
+                  AppTokens.warning,
                 ),
                 (
                   'Call',
@@ -139,7 +140,7 @@ class _DashboardContent extends StatelessWidget {
                   formatPercent(summary.strikeRate),
                   '${summary.completedVisits} kunjungan selesai',
                   Icons.track_changes,
-                  Colors.teal,
+                  AppTokens.primaryDark,
                 ),
                 (
                   'Absensi',
@@ -148,7 +149,7 @@ class _DashboardContent extends StatelessWidget {
                       ? 'Belum ada log'
                       : 'Terakhir ${formatTime(summary.lastCheckin)}',
                   Icons.how_to_reg_outlined,
-                  summary.clockedIn ? Colors.green : Colors.blueGrey,
+                  summary.clockedIn ? AppTokens.success : AppTokens.textMuted,
                 ),
               ],
             ),
@@ -185,7 +186,7 @@ class _DashboardContent extends StatelessWidget {
                   formatMoney(totals.actualAmount, currency: 'IDR'),
                   'Piutang ${formatMoney(totals.outstandingAmount, currency: 'IDR')}',
                   Icons.trending_up,
-                  Colors.green,
+                  AppTokens.success,
                 ),
                 (
                   'Total Call',
@@ -274,7 +275,7 @@ class _DashboardContent extends StatelessWidget {
                   ].join(' • '),
                 ),
                 trailing: visit.hasOrder
-                    ? const Icon(Icons.shopping_cart_checkout, color: Colors.green)
+                    ? const Icon(Icons.shopping_cart_checkout, color: AppTokens.success)
                     : const Icon(Icons.remove_shopping_cart_outlined),
               ),
             ),

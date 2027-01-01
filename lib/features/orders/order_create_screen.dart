@@ -10,6 +10,7 @@ import '../../core/models/credit.dart';
 import '../../core/models/sales_order.dart';
 import '../../core/models/stock.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/form_controls.dart';
@@ -385,7 +386,7 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
                         Icon(
                           warning.isCredit ? Icons.account_balance_wallet_outlined : Icons.warning_amber_rounded,
                           size: 18,
-                          color: Colors.orange.shade800,
+                          color: AppTokens.warning,
                         ),
                         const SizedBox(width: 6),
                         Expanded(child: Text(warning.message)),
@@ -730,7 +731,7 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
                           formatMoney(_estimatedTotal, currency: _currency),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.primary,
+                            color: AppTokens.primaryDark,
                           ),
                         ),
                       ),
@@ -779,12 +780,11 @@ class _CreditSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!credit.hasLimit && credit.outstanding <= 0) return const SizedBox.shrink();
-    final theme = Theme.of(context);
     return Card(
       child: ListTile(
         leading: Icon(
           Icons.account_balance_wallet_outlined,
-          color: credit.exceeded ? Colors.red : theme.colorScheme.primary,
+          color: credit.exceeded ? AppTokens.danger : AppTokens.primary,
         ),
         title: const Text('Limit Piutang'),
         subtitle: Text(
@@ -798,12 +798,12 @@ class _CreditSummaryCard extends StatelessWidget {
                   : 'Terlampaui — order tetap bisa dibuat dengan peringatan.',
           ].join(' • '),
           style: TextStyle(
-            color: credit.exceeded ? Colors.red.shade700 : null,
+            color: credit.exceeded ? AppTokens.danger : null,
             fontSize: 12,
           ),
         ),
         trailing: credit.exceeded
-            ? const StatusChip(label: 'Terlampaui', color: Colors.red)
+            ? const StatusChip(label: 'Terlampaui', tone: AppStatusTone.danger)
             : null,
       ),
     );

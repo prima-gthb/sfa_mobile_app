@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_tokens.dart';
+
 class ErrorView extends StatelessWidget {
   const ErrorView({super.key, required this.message, this.onRetry});
   final String message;
@@ -13,7 +15,11 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline, size: 40, color: Colors.redAccent),
+            const Icon(
+              Icons.error_outline,
+              size: 40,
+              color: AppTokens.danger,
+            ),
             const SizedBox(height: 8),
             Text(message, textAlign: TextAlign.center),
             if (onRetry != null) ...[
@@ -32,48 +38,110 @@ class ErrorView extends StatelessWidget {
 }
 
 class StatusChip extends StatelessWidget {
-  const StatusChip({super.key, required this.label, this.color});
+  const StatusChip({
+    super.key,
+    required this.label,
+    this.color,
+    this.tone,
+  });
   final String label;
   final Color? color;
+  final AppStatusTone? tone;
+
+  AppStatusTone _resolveTone() {
+    if (tone != null) return tone!;
+    final value = color;
+    if (value == null) return AppStatusTone.info;
+    final hsl = HSLColor.fromColor(value);
+    if (hsl.saturation < 0.18) return AppStatusTone.neutral;
+    if (value.toARGB32() == Colors.deepOrange.toARGB32()) {
+      return AppStatusTone.orange;
+    }
+    final hue = hsl.hue;
+    if (hue < 12 || hue >= 340) return AppStatusTone.danger;
+    if (hue < 65) return AppStatusTone.warning;
+    if (hue < 165) return AppStatusTone.success;
+    return AppStatusTone.info;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final base = color ?? Theme.of(context).colorScheme.primary;
+    final resolved = _resolveTone();
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: base.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: base.withValues(alpha: 0.4)),
+        color: resolved.background,
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
       ),
       child: Text(
         label,
-        style: TextStyle(color: base, fontSize: 11, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          color: resolved.foreground,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w500,
+          height: 1.35,
+        ),
       ),
     );
   }
 }
 
 class InfoBanner extends StatelessWidget {
-  const InfoBanner({super.key, required this.text, this.icon = Icons.info_outline});
+  const InfoBanner({
+    super.key,
+    required this.text,
+    this.icon = Icons.info_outline,
+    this.title,
+    this.tone = AppStatusTone.info,
+  });
   final String text;
   final IconData icon;
+  final String? title;
+  final AppStatusTone tone;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      color: scheme.secondaryContainer,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: tone.border),
+      ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: scheme.onSecondaryContainer),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 18, color: tone.foreground),
+          ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 12, color: scheme.onSecondaryContainer),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (title != null && title!.isNotEmpty) ...[
+                  Text(
+                    title!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.text,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                ],
+                Text(
+                  text,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    height: 1.4,
+                    color: AppTokens.text,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -100,9 +168,9 @@ class MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final accent = color ?? scheme.primary;
+    final accent = color ?? AppTokens.primary;
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -117,7 +185,11 @@ class MetricCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppTokens.textMuted,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -133,8 +205,9 @@ class MetricCard extends StatelessWidget {
                 child: Text(
                   value,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: accent,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: AppTokens.text,
                   ),
                 ),
               ),
@@ -239,6 +312,34 @@ class EmptyState extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class SectionHeader extends StatelessWidget {
+  const SectionHeader({super.key, required this.title, this.trailing});
+
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
       ),
     );
   }

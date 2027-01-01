@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/config_providers.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/form_controls.dart';
@@ -204,9 +205,7 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
                     children: [
                       Text(
                         widget.customerName ?? widget.customer,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 14),
                       ),
                       const SizedBox(height: 4),
                       Text('Faktur: ${widget.invoice}'),
@@ -220,7 +219,7 @@ class _PaymentDraftScreenState extends ConsumerState<PaymentDraftScreen> {
                       if (widget.pendingConfirmation > 0.01)
                         Text(
                           'Menunggu konfirmasi: ${formatMoney(widget.pendingConfirmation, currency: 'IDR')}',
-                          style: const TextStyle(color: Colors.orange),
+                          style: const TextStyle(color: AppTokens.warning),
                         ),
                       Text(
                         'Sisa dapat dibayar: ${formatMoney(widget.availableToPay, currency: 'IDR')}',

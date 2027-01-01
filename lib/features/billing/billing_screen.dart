@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/billing.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import 'billing_providers.dart';
@@ -105,7 +106,7 @@ class _OutstandingContent extends StatelessWidget {
                 formatMoney(summary.overdueOutstanding, currency: 'IDR'),
                 '${summary.overdueCount} faktur',
                 Icons.warning_amber_rounded,
-                Colors.redAccent,
+                AppTokens.danger,
               ),
             ],
           ),
@@ -134,7 +135,7 @@ class _InvoiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = invoice.isOverdue ? Colors.redAccent : Colors.orange;
+    final color = invoice.isOverdue ? AppTokens.danger : AppTokens.warning;
     final theme = Theme.of(context);
     void open() {
       final query = {
@@ -154,7 +155,7 @@ class _InvoiceCard extends StatelessWidget {
     return Card(
       child: InkWell(
         onTap: invoice.isReturn ? null : open,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
@@ -163,11 +164,21 @@ class _InvoiceCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    backgroundColor: theme.colorScheme.primaryContainer,
-                    child: const Icon(Icons.receipt_long_outlined),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: AppTokens.primarySoft,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTokens.primaryBorder),
+                    ),
+                    child: const Icon(
+                      Icons.receipt_long_outlined,
+                      size: 18,
+                      color: AppTokens.primaryDark,
+                    ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       invoice.customerName ?? invoice.customer,
@@ -224,7 +235,7 @@ class _InvoiceCard extends StatelessWidget {
                   'Menunggu konfirmasi ${formatMoney(invoice.pendingConfirmationAmount, currency: invoice.currency)}'
                   ' • Sisa dapat dibayar ${formatMoney(invoice.availableToPay, currency: invoice.currency)}',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: Colors.orange.shade800,
+                    color: AppTokens.warning,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -296,7 +307,7 @@ class _PaymentDraftCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = payment.isSubmitted ? Colors.green : Colors.blueGrey;
+    final color = payment.isSubmitted ? AppTokens.success : AppTokens.textMuted;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),

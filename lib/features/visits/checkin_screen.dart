@@ -20,6 +20,7 @@ import '../sync/sync_controller.dart';
 import '../sync/sync_repository.dart';
 import 'visit_providers.dart';
 import 'visit_repository.dart';
+import '../../core/theme/app_tokens.dart';
 
 class CheckinScreen extends ConsumerStatefulWidget {
   const CheckinScreen({
@@ -372,8 +373,8 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
                             Icons.social_distance,
                             size: 18,
                             color: distance > config.maxCheckinDistanceMeters
-                                ? Colors.orange.shade800
-                                : Colors.green.shade700,
+                                ? AppTokens.warning
+                                : AppTokens.success,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -394,8 +395,8 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
                               : 'Di luar radius — server akan menolak check-in.',
                           style: TextStyle(
                             color: config.allowCheckinOutsideRadius
-                                ? Colors.orange.shade800
-                                : Colors.red.shade700,
+                                ? AppTokens.warning
+                                : AppTokens.danger,
                             fontSize: 12,
                           ),
                         ),
@@ -407,7 +408,7 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
                           config.mockLocationAction == 'block'
                               ? 'Mock location terdeteksi — check-in akan ditolak.'
                               : 'Mock location terdeteksi — akan dicatat sebagai pelanggaran.',
-                          style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                          style: TextStyle(color: AppTokens.danger, fontSize: 12),
                         ),
                       ),
                     if (_location != null &&
@@ -417,7 +418,7 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
                         child: Text(
                           'Akurasi GPS rendah (±${_location!.accuracy.toStringAsFixed(0)} m). '
                           'Disarankan ≤ ${config.minGpsAccuracyMeters.toStringAsFixed(0)} m.',
-                          style: TextStyle(color: Colors.orange.shade800, fontSize: 12),
+                          style: TextStyle(color: AppTokens.warning, fontSize: 12),
                         ),
                       ),
                     const SizedBox(height: 12),

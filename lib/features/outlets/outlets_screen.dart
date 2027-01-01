@@ -10,6 +10,7 @@ import '../../core/geo/location_service.dart';
 import '../../core/map/map_service.dart';
 import '../../core/models/outlet.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import 'outlet_providers.dart';
@@ -156,7 +157,7 @@ class _OutletsScreenState extends ConsumerState<OutletsScreen>
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
+      SnackBar(content: Text(message), backgroundColor: AppTokens.danger),
     );
   }
 
@@ -195,9 +196,7 @@ class _OutletsScreenState extends ConsumerState<OutletsScreen>
             children: [
               Text(
                 outlet.customerName,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: theme.textTheme.titleMedium?.copyWith(fontSize: 14),
               ),
               const SizedBox(height: 4),
               Text(outlet.name, style: theme.textTheme.bodySmall),
@@ -404,6 +403,7 @@ class _OutletsScreenState extends ConsumerState<OutletsScreen>
               text:
                   'Menampilkan cache — sinkron terakhir ${formatDateTime(result.syncedAt)}',
               icon: Icons.cloud_off_outlined,
+              tone: AppStatusTone.warning,
             ),
           if (result.outlets.isEmpty)
             const SizedBox(
@@ -510,19 +510,30 @@ class _OutletCard extends StatelessWidget {
       if (outlet.city != null && outlet.city!.isNotEmpty) outlet.city!,
     ].join(' • ');
     return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                backgroundColor: theme.colorScheme.primaryContainer,
-                child: const Icon(Icons.storefront_outlined),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppTokens.primarySoft,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTokens.primaryBorder),
+                ),
+                child: const Icon(
+                  Icons.storefront_outlined,
+                  size: 18,
+                  color: AppTokens.primaryDark,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -531,10 +542,19 @@ class _OutletCard extends StatelessWidget {
                       outlet.customerName,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppTokens.text,
+                      ),
                     ),
                     const SizedBox(height: 2),
-                    Text(outlet.name, style: theme.textTheme.bodySmall),
+                    Text(
+                      outlet.name,
+                      style: theme.textTheme.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     if (locationText.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
@@ -547,20 +567,24 @@ class _OutletCard extends StatelessWidget {
                       ),
                     if (distanceKm != null)
                       Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          'Jarak ${formatDistanceKm(distanceKm)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        padding: const EdgeInsets.only(top: 5),
+                        child: StatusChip(
+                          label: 'Jarak ${formatDistanceKm(distanceKm)}',
+                          tone: AppStatusTone.info,
                         ),
                       ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right),
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: AppTokens.textSubtle,
+                ),
+              ),
             ],
           ),
         ),

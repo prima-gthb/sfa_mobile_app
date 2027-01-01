@@ -5,6 +5,7 @@ import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import 'attendance_providers.dart';
 import 'attendance_widgets.dart';
+import '../../core/theme/app_tokens.dart';
 
 class AttendanceScreen extends ConsumerWidget {
   const AttendanceScreen({super.key});
@@ -53,7 +54,7 @@ class AttendanceScreen extends ConsumerWidget {
                       ListTile(
                         leading: Icon(
                           log.isIn ? Icons.login : Icons.logout,
-                          color: log.isIn ? Colors.green.shade700 : Colors.orange.shade800,
+                          color: log.isIn ? AppTokens.success : AppTokens.warning,
                         ),
                         title: Text('${log.logType} • ${formatDateTime(log.time)}'),
                         subtitle: Text(

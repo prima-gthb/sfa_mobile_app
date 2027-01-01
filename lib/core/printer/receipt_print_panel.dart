@@ -6,6 +6,7 @@ import '../storage/session_store.dart';
 import 'printer_service.dart';
 import 'receipt_builder.dart';
 import 'receipt_data.dart';
+import '../../core/theme/app_tokens.dart';
 
 class ReceiptPrintPanel extends ConsumerStatefulWidget {
   const ReceiptPrintPanel({
@@ -197,8 +198,8 @@ class _ReceiptPrintPanelState extends ConsumerState<ReceiptPrintPanel> {
                       _message!,
                       style: TextStyle(
                         color: _message!.contains('berhasil')
-                            ? Colors.green.shade700
-                            : Colors.red.shade700,
+                            ? AppTokens.success
+                            : AppTokens.danger,
                         fontSize: 12,
                       ),
                     ),

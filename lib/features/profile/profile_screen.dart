@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../core/widgets/common.dart';
 import '../../core/config_providers.dart';
 import '../../core/db/app_database.dart';
 import '../../core/providers.dart';
@@ -23,11 +25,22 @@ class ProfileScreen extends ConsumerWidget {
       children: [
         const SizedBox(height: 16),
         Center(
-          child: CircleAvatar(
-            radius: 36,
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: AppTokens.primarySoft,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppTokens.primaryBorder),
+            ),
+            alignment: Alignment.center,
             child: Text(
               initials,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                color: AppTokens.primaryDark,
+              ),
             ),
           ),
         ),
@@ -35,9 +48,7 @@ class ProfileScreen extends ConsumerWidget {
         Center(
           child: Text(
             profile?.fullName ?? '-',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+            style: theme.textTheme.titleLarge?.copyWith(fontSize: 17),
           ),
         ),
         Center(
@@ -48,13 +59,11 @@ class ProfileScreen extends ConsumerWidget {
             child: Text(profile!.email!, style: theme.textTheme.bodySmall),
           ),
         if (profile != null && !profile.isSfaUser)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              'Akun ini belum ditautkan ke Employee untuk SFA. Hubungi admin bila fitur absensi/kunjungan ditolak.',
-              style: TextStyle(fontSize: 12, color: Colors.orange),
-              textAlign: TextAlign.center,
-            ),
+          const InfoBanner(
+            text:
+                'Akun ini belum ditautkan ke Employee untuk SFA. Hubungi admin bila fitur absensi/kunjungan ditolak.',
+            icon: Icons.warning_amber_rounded,
+            tone: AppStatusTone.warning,
           ),
         const SizedBox(height: 16),
         Card(
@@ -125,8 +134,13 @@ class ProfileScreen extends ConsumerWidget {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTokens.dangerSoft,
+                    foregroundColor: AppTokens.danger,
+                    side: const BorderSide(color: AppTokens.dangerBorder),
+                  ),
                   onPressed: () => _handleLogout(context, ref),
-                  icon: const Icon(Icons.logout),
+                  icon: const Icon(Icons.logout, size: 18),
                   label: const Text('Keluar'),
                 ),
               ),
@@ -151,10 +165,22 @@ class ProfileScreen extends ConsumerWidget {
   Widget _row(String label, String value) {
     return ListTile(
       dense: true,
-      title: Text(label, style: const TextStyle(fontSize: 12)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+      title: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w500,
+          color: AppTokens.textMuted,
+        ),
+      ),
       subtitle: Text(
         value.trim().isEmpty ? '-' : value,
-        style: const TextStyle(fontSize: 14),
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: AppTokens.text,
+        ),
       ),
     );
   }

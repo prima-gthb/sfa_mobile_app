@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_tokens.dart';
 import '../utils/format.dart';
 
 class QtyStepper extends StatefulWidget {
@@ -161,14 +162,18 @@ class BottomActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      elevation: 8,
-      color: scheme.surface,
-      child: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-        child: child,
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppTokens.surface,
+        border: Border(top: BorderSide(color: AppTokens.border)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+          child: child,
+        ),
       ),
     );
   }

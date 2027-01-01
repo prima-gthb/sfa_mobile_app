@@ -11,6 +11,7 @@ import '../../core/geo/location_service.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/models/visit.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/providers.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
@@ -350,18 +351,38 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const CircleAvatar(child: Icon(Icons.storefront)),
-                      const SizedBox(width: 12),
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: AppTokens.primarySoft,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTokens.primaryBorder),
+                        ),
+                        child: const Icon(
+                          Icons.storefront_outlined,
+                          size: 19,
+                          color: AppTokens.primaryDark,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               visit.customerName ?? visit.customer ?? '-',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppTokens.text,
+                              ),
                             ),
-                            const SizedBox(height: 4),
-                            Text('${visit.name} • ${visit.status ?? '-'}'),
+                            const SizedBox(height: 3),
+                            Text(
+                              '${visit.name} • ${visit.status ?? '-'}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
                           ],
                         ),
                       ),
@@ -370,11 +391,11 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                   const SizedBox(height: 8),
                   StatusChip(
                     label: visit.geoStatus ?? '-',
-                    color: visit.geoStatus == 'Within Radius'
-                        ? Colors.green
+                    tone: visit.geoStatus == 'Within Radius'
+                        ? AppStatusTone.success
                         : visit.geoStatus == 'Outside Radius'
-                            ? Colors.red
-                            : Colors.blueGrey,
+                        ? AppStatusTone.danger
+                        : AppStatusTone.neutral,
                   ),
                 ],
               ),
@@ -414,7 +435,7 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                   ListTile(
                     leading: Icon(
                       visit.hasOrder ? Icons.shopping_cart : Icons.block,
-                      color: visit.hasOrder ? Colors.green : Colors.orange,
+                      color: visit.hasOrder ? AppTokens.success : AppTokens.warning,
                     ),
                     title: Text(visit.hasOrder ? 'Ada order' : 'Tidak ada order'),
                     subtitle: Text(
@@ -471,7 +492,7 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
                 'Check-out',
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleSmall,
               ),
             ),
             const SizedBox(height: 8),
@@ -503,7 +524,7 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                           config.mockLocationAction == 'block'
                               ? 'Mock location terdeteksi — check-out akan ditolak.'
                               : 'Mock location terdeteksi — akan dicatat sebagai pelanggaran.',
-                          style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                          style: const TextStyle(color: AppTokens.danger, fontSize: 11.5),
                         ),
                       ),
                     const SizedBox(height: 10),

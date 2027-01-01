@@ -12,6 +12,7 @@ import '../../core/media/photo_service.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/providers.dart';
 import 'outlet_repository.dart';
+import '../../core/theme/app_tokens.dart';
 
 class NooRequestScreen extends ConsumerStatefulWidget {
   const NooRequestScreen({super.key});
@@ -302,7 +303,7 @@ class _NooRequestScreenState extends ConsumerState<NooRequestScreen> {
                         padding: EdgeInsets.only(top: 4),
                         child: Text(
                           'Mock location terdeteksi — akan ditolak server.',
-                          style: TextStyle(color: Colors.red, fontSize: 12),
+                          style: TextStyle(color: AppTokens.danger, fontSize: 12),
                         ),
                       ),
                     const SizedBox(height: 8),

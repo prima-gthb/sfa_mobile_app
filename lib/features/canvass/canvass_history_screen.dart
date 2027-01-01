@@ -6,6 +6,7 @@ import '../../core/models/canvass.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import 'canvass_providers.dart';
+import '../../core/theme/app_tokens.dart';
 
 class CanvassHistoryScreen extends ConsumerWidget {
   const CanvassHistoryScreen({super.key});
@@ -83,10 +84,10 @@ class _SessionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (session.status) {
-      'Reconciled' => Colors.green,
-      'Closed' => Colors.blueGrey,
-      'Open' => Colors.orange,
-      _ => Colors.grey,
+      'Reconciled' => AppTokens.success,
+      'Closed' => AppTokens.textMuted,
+      'Open' => AppTokens.warning,
+      _ => AppTokens.textSubtle,
     };
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -162,7 +163,7 @@ class _InvoiceTile extends StatelessWidget {
             const SizedBox(height: 4),
             StatusChip(
               label: invoice.isReturn ? 'Retur' : (invoice.status ?? '-'),
-              color: invoice.isReturn ? Colors.deepOrange : Colors.green,
+              color: invoice.isReturn ? AppTokens.orange : AppTokens.success,
             ),
           ],
         ),

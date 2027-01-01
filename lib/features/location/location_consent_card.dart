@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config_providers.dart';
 import 'location_repository.dart';
 import 'location_tracking_controller.dart';
+import '../../core/theme/app_tokens.dart';
 
 class LocationConsentCard extends ConsumerWidget {
   const LocationConsentCard({super.key});
@@ -40,7 +41,7 @@ class LocationConsentCard extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal menyimpan persetujuan: ${state.error}'),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: AppTokens.danger,
         ),
       );
     } else {
@@ -96,7 +97,7 @@ class LocationConsentCard extends ConsumerWidget {
                     children: [
                       Icon(
                         Icons.location_on_outlined,
-                        color: Colors.green.shade700,
+                        color: AppTokens.success,
                       ),
                       const SizedBox(width: 8),
                       Expanded(

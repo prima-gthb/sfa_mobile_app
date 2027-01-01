@@ -9,6 +9,7 @@ import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../orders/order_providers.dart';
 import 'outlet_providers.dart';
+import '../../core/theme/app_tokens.dart';
 
 class OutletDetailScreen extends ConsumerWidget {
   const OutletDetailScreen({super.key, required this.customer});
@@ -78,11 +79,11 @@ class OutletDetailScreen extends ConsumerWidget {
               children: [
                 if (outlet.territory != null) StatusChip(label: outlet.territory!),
                 if (outlet.customerGroup != null)
-                  StatusChip(label: outlet.customerGroup!, color: Colors.blueGrey),
+                  StatusChip(label: outlet.customerGroup!, color: AppTokens.textMuted),
                 if (outlet.visitFrequency != null)
                   StatusChip(
                     label: 'Kunjungan: ${outlet.visitFrequency}',
-                    color: Colors.teal,
+                    color: AppTokens.primaryDark,
                   ),
               ],
             ),
@@ -151,7 +152,7 @@ class OutletDetailScreen extends ConsumerWidget {
                     child: ListTile(
                       leading: Icon(
                         Icons.account_balance_wallet_outlined,
-                        color: credit.exceeded ? Colors.red : null,
+                        color: credit.exceeded ? AppTokens.danger : null,
                       ),
                       title: const Text('Limit Piutang'),
                       subtitle: Text(
@@ -164,7 +165,7 @@ class OutletDetailScreen extends ConsumerWidget {
                         ].join(' • '),
                         style: TextStyle(
                           fontSize: 12,
-                          color: credit.exceeded ? Colors.red.shade700 : null,
+                          color: credit.exceeded ? AppTokens.danger : null,
                         ),
                       ),
                     ),
@@ -344,10 +345,10 @@ class _OutletOrderHistoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = order.isClosed
-        ? Colors.blueGrey
+        ? AppTokens.textMuted
         : order.isDraft
-            ? Colors.orange
-            : Colors.green;
+            ? AppTokens.warning
+            : AppTokens.success;
     final label = order.isClosed
         ? 'Closed'
         : order.isDraft
@@ -385,7 +386,7 @@ class _OutletOrderHistoryCard extends StatelessWidget {
                   StatusChip(label: label, color: color),
                   if (order.workflowState != null &&
                       order.workflowState!.isNotEmpty)
-                    StatusChip(label: order.workflowState!, color: Colors.indigo),
+                    StatusChip(label: order.workflowState!, color: AppTokens.primaryDark),
                 ],
               ),
             ],
@@ -408,19 +409,19 @@ class _OutletInvoiceHistoryCard extends StatelessWidget {
     final Color color;
     if (invoice.isReturn) {
       label = 'Retur';
-      color = Colors.deepOrange;
+      color = AppTokens.orange;
     } else if (invoice.isDraft) {
       label = 'Draft';
-      color = Colors.orange;
+      color = AppTokens.warning;
     } else if (invoice.isPaid) {
       label = 'Lunas';
-      color = Colors.green;
+      color = AppTokens.success;
     } else if (invoice.isOverdue) {
       label = 'Jatuh tempo';
-      color = Colors.red;
+      color = AppTokens.danger;
     } else {
       label = 'Belum lunas';
-      color = Colors.blueGrey;
+      color = AppTokens.textMuted;
     }
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
@@ -453,12 +454,12 @@ class _OutletInvoiceHistoryCard extends StatelessWidget {
                   StatusChip(
                     label:
                         'Sisa ${formatMoney(invoice.outstandingAmount, currency: invoice.currency)}',
-                    color: invoice.isOverdue ? Colors.red : Colors.amber.shade800,
+                    color: invoice.isOverdue ? AppTokens.danger : AppTokens.warning,
                   ),
                 if (invoice.isReturn && invoice.returnAgainst != null)
                   StatusChip(
                     label: 'Dari ${invoice.returnAgainst}',
-                    color: Colors.blueGrey,
+                    color: AppTokens.textMuted,
                   ),
               ],
             ),

@@ -10,6 +10,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/form_controls.dart';
 import '../auth/auth_controller.dart';
 import 'canvass_providers.dart';
+import '../../core/theme/app_tokens.dart';
 
 class CanvassScreen extends ConsumerStatefulWidget {
   const CanvassScreen({super.key});
@@ -346,7 +347,7 @@ class _OpenSessionForm extends ConsumerWidget {
                   if (vehicles.isEmpty)
                     const Text(
                       'Tidak ada gudang kendaraan dalam izin Anda. Pastikan User Permission Warehouse gudang kendaraan sudah diatur.',
-                      style: TextStyle(color: Colors.orange),
+                      style: TextStyle(color: AppTokens.warning),
                     )
                   else
                     DropdownButtonFormField<String>(
@@ -381,7 +382,7 @@ class _OpenSessionForm extends ConsumerWidget {
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(error!, style: const TextStyle(color: Colors.red)),
+                      child: Text(error!, style: const TextStyle(color: AppTokens.danger)),
                     ),
                   const SizedBox(height: 12),
                   SizedBox(
@@ -442,7 +443,7 @@ class _SessionContent extends ConsumerWidget {
                               ),
                         ),
                       ),
-                      const StatusChip(label: 'Open', color: Colors.green),
+                      const StatusChip(label: 'Open', color: AppTokens.success),
                     ],
                   ),
                   const SizedBox(height: 4),
