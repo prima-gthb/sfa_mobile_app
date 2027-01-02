@@ -707,6 +707,34 @@ class AppDatabase extends _$AppDatabase {
         .go();
   }
 
+  Future<void> removeInactiveOutlets(
+    Iterable<String> customers, {
+    required OwnerScope owner,
+  }) async {
+    final names = customers
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet()
+        .toList();
+    if (names.isEmpty) return;
+    await transaction(() async {
+      await (delete(cachedOutlets)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user) &
+                t.name.isIn(names),
+          ))
+          .go();
+      await (delete(cachedOutletDetails)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user) &
+                t.customer.isIn(names),
+          ))
+          .go();
+    });
+  }
+
   Future<List<CatalogItem>> getCachedCatalogItems({
     required OwnerScope owner,
   }) async {

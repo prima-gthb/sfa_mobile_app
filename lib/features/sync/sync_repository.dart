@@ -92,6 +92,7 @@ class SyncRepository {
     var firstPage = customerCursor == null && itemCursor == null;
     SyncPullData? latest;
     final disabledCodes = <String>{};
+    final inactiveOutlets = <String>{};
 
     while (true) {
       final data = await _api.syncPull(
@@ -106,6 +107,7 @@ class SyncRepository {
         ...data.inactiveItemCodes,
       };
       disabledCodes.addAll(pageDisabled);
+      inactiveOutlets.addAll(data.inactiveCustomers);
       await _db.cacheCatalogItems(
         data.items,
         owner: owner,
@@ -140,6 +142,10 @@ class SyncRepository {
     }
 
     final data = latest;
+    if (inactiveOutlets.isNotEmpty) {
+      await _db.removeInactiveOutlets(inactiveOutlets, owner: owner);
+      await _markOutboxWithInactiveOutlets(owner, inactiveOutlets);
+    }
     if (fullCatalogRefresh) {
       await _db.setKv(catalogFullRefreshPendingKey, '0', owner: owner);
     }
@@ -177,6 +183,37 @@ class SyncRepository {
     );
     if (data.salesOrders.isNotEmpty) {
       await _db.cacheOrders(data.salesOrders, owner: owner, syncedAt: syncedAt);
+    }
+  }
+
+  Future<void> _markOutboxWithInactiveOutlets(
+    OwnerScope owner,
+    Set<String> inactiveOutlets,
+  ) async {
+    if (inactiveOutlets.isEmpty) return;
+    final entries = await _db.getOutboxEntries(
+      owner: owner,
+      statuses: const ['pending', 'failed', 'review'],
+    );
+    for (final entry in entries) {
+      Map<String, dynamic> payload;
+      try {
+        payload = Map<String, dynamic>.from(jsonDecode(entry.payloadJson) as Map);
+      } catch (_) {
+        continue;
+      }
+      final customer = payload['customer']?.toString().trim();
+      if (customer == null || !inactiveOutlets.contains(customer)) continue;
+      final message =
+          'Outlet $customer nonaktif atau di luar wilayah. Perlu ditinjau.';
+      if (entry.status == 'review' && entry.lastError == message) continue;
+      await _db.updateOutboxEntry(
+        entry.opUuid,
+        owner: owner,
+        status: const Value('review'),
+        lastError: Value(message),
+        nextAttemptAt: const Value(null),
+      );
     }
   }
 

@@ -20,6 +20,7 @@ class SyncPullData {
     this.hasMoreItems = false,
     this.nextCustomerCursor,
     this.nextItemCursor,
+    this.inactiveCustomers = const [],
   });
 
   final DateTime? serverTime;
@@ -37,6 +38,7 @@ class SyncPullData {
   final bool hasMoreItems;
   final String? nextCustomerCursor;
   final String? nextItemCursor;
+  final List<String> inactiveCustomers;
 
   bool get hasMore => hasMoreCustomers || hasMoreItems;
 
@@ -78,6 +80,10 @@ class SyncPullData {
       hasMoreItems: asBool(json['items_has_more']),
       nextCustomerCursor: asString(json['next_customer_cursor']),
       nextItemCursor: asString(json['next_item_cursor']),
+      inactiveCustomers: asList(json['inactive_customers'])
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList(),
     );
   }
 }

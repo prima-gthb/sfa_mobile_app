@@ -688,4 +688,133 @@ void main() {
       );
     },
   );
+
+  test('pull menghapus outlet nonaktif dan menandai antrean review', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheOutlets(
+      const [
+        Outlet(name: 'CUST-OLD', customerName: 'Outlet Nonaktif'),
+        Outlet(name: 'CUST-KEEP', customerName: 'Outlet Aktif'),
+      ],
+      owner: testOwner,
+    );
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-old',
+      payload: {'uuid': 'order-old', 'customer': 'CUST-OLD', 'items': const []},
+    );
+    await syncRepo.enqueue(
+      opType: 'payment_entry_draft',
+      opUuid: 'pay-old',
+      payload: {'uuid': 'pay-old', 'customer': 'CUST-OLD', 'amount': 10000},
+    );
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-keep',
+      payload: {
+        'uuid': 'order-keep',
+        'customer': 'CUST-KEEP',
+        'items': const [],
+      },
+    );
+    var page = 0;
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      page += 1;
+      if (page == 1) {
+        return SyncPullData(
+          serverTime: DateTime(2027, 1, 1),
+          customers: const [
+            Outlet(name: 'CUST-KEEP', customerName: 'Outlet Aktif'),
+          ],
+          hasMoreCustomers: true,
+          nextCustomerCursor: '1',
+          inactiveCustomers: const ['CUST-OLD'],
+        );
+      }
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        inactiveCustomers: const ['CUST-OLD'],
+      );
+    };
+
+    await syncRepo.pullMasters();
+
+    final cachedOutlets = await db.getCachedOutlets(owner: testOwner);
+    expect(cachedOutlets.map((o) => o.name).toList(), ['CUST-KEEP']);
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    expect(entries, hasLength(3));
+    final byUuid = {for (final e in entries) e.opUuid: e};
+    expect(byUuid['order-old']!.status, 'review');
+    expect(byUuid['order-old']!.lastError, contains('CUST-OLD'));
+    expect(byUuid['order-old']!.payloadJson, contains('CUST-OLD'));
+    expect(byUuid['pay-old']!.status, 'review');
+    expect(byUuid['order-keep']!.status, 'pending');
+    expect(await db.activeOutboxCount(testOwner), 3);
+  });
+
+  test('outlet nonaktif tidak dihapus bila halaman pull gagal', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheOutlets(
+      const [
+        Outlet(name: 'CUST-OLD', customerName: 'Outlet Nonaktif'),
+        Outlet(name: 'CUST-KEEP', customerName: 'Outlet Aktif'),
+      ],
+      owner: testOwner,
+    );
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-old',
+      payload: {'uuid': 'order-old', 'customer': 'CUST-OLD', 'items': const []},
+    );
+    var failSecondPage = true;
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      if (customerCursor != null && failSecondPage) {
+        throw const ApiException(
+          message: 'Tidak dapat terhubung ke server.',
+          kind: ApiErrorKind.network,
+        );
+      }
+      if (customerCursor == null) {
+        return SyncPullData(
+          serverTime: DateTime(2027, 1, 1),
+          customers: const [
+            Outlet(name: 'CUST-KEEP', customerName: 'Outlet Aktif'),
+          ],
+          hasMoreCustomers: true,
+          nextCustomerCursor: '1',
+          inactiveCustomers: const ['CUST-OLD'],
+        );
+      }
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        inactiveCustomers: const ['CUST-OLD'],
+      );
+    };
+
+    await expectLater(
+      syncRepo.pullMasters(),
+      throwsA(isA<ApiException>()),
+    );
+    expect(
+      (await db.getCachedOutlets(owner: testOwner)).map((o) => o.name),
+      containsAll(['CUST-OLD', 'CUST-KEEP']),
+    );
+    expect((await db.getOutboxEntries(owner: testOwner)).single.status, 'pending');
+
+    failSecondPage = false;
+    await syncRepo.pullMasters();
+    expect(
+      (await db.getCachedOutlets(owner: testOwner)).map((o) => o.name).toList(),
+      ['CUST-KEEP'],
+    );
+    final entry = (await db.getOutboxEntries(owner: testOwner)).single;
+    expect(entry.status, 'review');
+    expect(entry.lastError, contains('CUST-OLD'));
+  });
 }
