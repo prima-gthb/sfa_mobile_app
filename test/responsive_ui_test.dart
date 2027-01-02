@@ -291,6 +291,55 @@ void main() {
     },
   );
 
+  testWidgets('Tombol Outlet Baru tidak menumpuk tombol Lokasi saya di peta', (
+    tester,
+  ) async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    const outlets = [
+      Outlet(
+        name: 'CUST-1',
+        customerName: 'Toko Makmur Sejahtera Abadi',
+        territory: 'Sulawesi Selatan',
+        latitude: -5.14,
+        longitude: 119.43,
+      ),
+    ];
+    await _pumpAt(
+      tester,
+      Scaffold(
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () {},
+          icon: const Icon(Icons.add_business_outlined),
+          label: const Text('Outlet Baru'),
+        ),
+        body: const OutletsScreen(),
+      ),
+      size: const Size(320, 640),
+      textScale: 1.0,
+      overrides: [
+        outletRepositoryProvider.overrideWithValue(
+          _FakeOutletRepository(outlets, db),
+        ),
+        locationServiceProvider.overrideWithValue(_DeniedLocationService()),
+        sfaConfigProvider.overrideWithValue(
+          const SfaConfig(settings: {'map_provider': 'OSM'}),
+        ),
+      ],
+    );
+    await tester.tap(find.text('Peta'));
+    await tester.pumpAndSettle();
+    final fabRect = tester.getRect(find.byType(FloatingActionButton));
+    final locateRect = tester.getRect(
+      find.byKey(const Key('outletMyLocationButton')),
+    );
+    expect(
+      fabRect.overlaps(locateRect),
+      isFalse,
+      reason: 'FAB Outlet Baru menumpuk tombol Lokasi saya di peta',
+    );
+  });
+
   testWidgets('HomeTab 320 dp skala 1.5 memakai grid 2 kolom tanpa overflow', (
     tester,
   ) async {

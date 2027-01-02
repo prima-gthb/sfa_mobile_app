@@ -476,8 +476,8 @@ class _OutletsScreenState extends ConsumerState<OutletsScreen>
           ),
         ),
         Positioned(
+          top: 12,
           right: 12,
-          bottom: 36,
           child: FilledButton.tonalIcon(
             key: const Key('outletMyLocationButton'),
             onPressed: _locateMe,
