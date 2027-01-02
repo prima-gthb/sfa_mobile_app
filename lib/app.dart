@@ -34,7 +34,16 @@ class _SfaAppState extends ConsumerState<SfaApp> {
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((results) {
       final online = results.any((result) => result != ConnectivityResult.none);
       if (online && ref.read(authControllerProvider).isLoggedIn) {
-        ref.read(syncControllerProvider.notifier).syncNow();
+        unawaited(
+          ref
+              .read(authControllerProvider.notifier)
+              .reloadProfile()
+              .then((_) {
+                if (ref.read(authControllerProvider).isLoggedIn) {
+                  ref.read(syncControllerProvider.notifier).syncNow();
+                }
+              }),
+        );
         _flushCrashLogs();
       }
     });

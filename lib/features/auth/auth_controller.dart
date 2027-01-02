@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -51,6 +52,12 @@ final externalBrowserLauncherProvider =
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
+
+final authApiFactoryProvider = Provider<SfaApi Function(ApiClient)>(
+  (ref) => SfaApi.new,
+);
+
+const cachedIdentityKey = 'auth_cached_identity_v1';
 
 class AuthController extends Notifier<AuthState> {
   PkcePair? _pendingPkce;
@@ -118,24 +125,107 @@ class AuthController extends Notifier<AuthState> {
           try {
             await _loadProfile();
             return;
-          } catch (_) {}
-        } else if (refreshError != null) {
-          state = AuthState(
-            status: AuthStatus.loggedOut,
-            serverUrl: serverUrl,
-            tokens: tokens,
-            error: refreshError,
-          );
+          } catch (retryError) {
+            if (retryError is ApiException && retryError.isUnauthorized) {
+              await _clearSession(serverUrl: serverUrl);
+              state = AuthState(
+                status: AuthStatus.loggedOut,
+                serverUrl: serverUrl,
+                tokens: state.tokens ?? tokens,
+                error: _errorMessage(retryError),
+              );
+              return;
+            }
+            await _restoreOfflineSession(serverUrl, tokens, retryError);
+            return;
+          }
+        }
+        if (refreshError != null) {
+          await _restoreOfflineSession(serverUrl, tokens, e);
           return;
         }
+        await _clearSession(serverUrl: serverUrl);
+        state = AuthState(
+          status: AuthStatus.loggedOut,
+          serverUrl: serverUrl,
+          tokens: tokens,
+          error: _errorMessage(e),
+        );
+        return;
       }
-      await _clearSession(serverUrl: serverUrl);
-      state = AuthState(
-        status: AuthStatus.loggedOut,
-        serverUrl: serverUrl,
-        error: _errorMessage(e),
-      );
+      await _restoreOfflineSession(serverUrl, tokens, e);
     }
+  }
+
+  Future<void> _restoreOfflineSession(
+    String serverUrl,
+    OAuthTokens tokens,
+    Object error,
+  ) async {
+    final cached = await _readCachedIdentity(serverUrl);
+    if (cached != null) {
+      final owner = OwnerScope(
+        server: normalizeServerUrl(serverUrl),
+        user: cached.profile.user.trim(),
+      );
+      if (owner.isValid) {
+        await ref.read(appDatabaseProvider).claimLegacyOwner(owner);
+      }
+      state = AuthState(
+        status: AuthStatus.loggedIn,
+        serverUrl: state.serverUrl,
+        tokens: state.tokens ?? tokens,
+        profile: cached.profile,
+        config: cached.config,
+      );
+      return;
+    }
+    state = AuthState(
+      status: AuthStatus.loggedOut,
+      serverUrl: state.serverUrl,
+      tokens: state.tokens ?? tokens,
+      error: _errorMessage(error),
+    );
+  }
+
+  Future<_CachedIdentity?> _readCachedIdentity(String serverUrl) async {
+    final raw = await ref.read(sessionStoreProvider).read(cachedIdentityKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final data = Map<String, dynamic>.from(decoded);
+      final server = (data['server'] ?? '').toString();
+      if (server.isEmpty ||
+          normalizeServerUrl(server) != normalizeServerUrl(serverUrl)) {
+        return null;
+      }
+      final profileRaw = data['profile'];
+      final configRaw = data['config'];
+      if (profileRaw is! Map || configRaw is! Map) return null;
+      final profile = UserProfile.fromJson(Map<String, dynamic>.from(profileRaw));
+      if (profile.user.trim().isEmpty) return null;
+      final config = SfaConfig.fromJson(Map<String, dynamic>.from(configRaw));
+      return _CachedIdentity(profile: profile, config: config);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveCachedIdentity({
+    required String serverUrl,
+    required UserProfile profile,
+    required SfaConfig config,
+  }) async {
+    await ref.read(sessionStoreProvider).write(
+      cachedIdentityKey,
+      jsonEncode({
+        'server': normalizeServerUrl(serverUrl),
+        'user': profile.user,
+        'profile': profile.toJson(),
+        'config': config.toJson(),
+      }),
+    );
   }
 
   Future<void> beginLogin(String rawServerUrl) async {
@@ -381,7 +471,7 @@ class AuthController extends Notifier<AuthState> {
     if (tokens == null) {
       throw const OAuthException('Token tidak tersedia.');
     }
-    final api = SfaApi(_clientForSession());
+    final api = ref.read(authApiFactoryProvider)(_clientForSession());
     final profile = await api.fetchMe();
     final config = await api.fetchConfig();
     final owner = OwnerScope(
@@ -391,6 +481,11 @@ class AuthController extends Notifier<AuthState> {
     if (owner.isValid) {
       await ref.read(appDatabaseProvider).claimLegacyOwner(owner);
     }
+    await _saveCachedIdentity(
+      serverUrl: state.serverUrl,
+      profile: profile,
+      config: config,
+    );
     state = AuthState(
       status: AuthStatus.loggedIn,
       serverUrl: state.serverUrl,
@@ -424,6 +519,7 @@ class AuthController extends Notifier<AuthState> {
     await store.delete(AppConfig.keyAccessToken);
     await store.delete(AppConfig.keyRefreshToken);
     await store.delete(AppConfig.keyExpiresAt);
+    await store.delete(cachedIdentityKey);
     await store.write(AppConfig.keyServerUrl, serverUrl);
   }
 
@@ -432,4 +528,10 @@ class AuthController extends Notifier<AuthState> {
     if (error is ApiException) return error.message;
     return error.toString();
   }
+}
+
+class _CachedIdentity {
+  const _CachedIdentity({required this.profile, required this.config});
+  final UserProfile profile;
+  final SfaConfig config;
 }
