@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/db/app_database.dart';
 import '../../core/db/owner_scope.dart';
 import '../../core/models/sales_order.dart';
+import '../../core/models/stock.dart';
 import '../../core/models/sync.dart';
 import '../../core/models/visit.dart';
 import '../../core/network/api_exception.dart';
@@ -20,6 +21,7 @@ const pullCustomerCursorKey = 'sync_pull_customer_cursor';
 const pullItemCursorKey = 'sync_pull_item_cursor';
 const maxPushOperationsPerBatch = 100;
 const outboxBatchLimitRequeueKey = 'outbox_batch_limit_requeue_v1';
+const stockStageKey = 'sync_stock_stage';
 
 class SyncPushReport {
   const SyncPushReport({
@@ -92,6 +94,12 @@ class SyncRepository {
       await _db.getKv(pullItemCursorKey, owner: owner),
     );
     var firstPage = customerCursor == null && itemCursor == null;
+    if (firstPage) {
+      await _db.setKv(stockStageKey, '', owner: owner);
+    }
+    final stagedStock = firstPage
+        ? <String, StockSnapshotRow>{}
+        : await _loadStagedStock(owner);
     SyncPullData? latest;
     final disabledCodes = <String>{};
     final inactiveOutlets = <String>{};
@@ -125,6 +133,17 @@ class SyncRepository {
       if (firstPage) {
         await _cachePullExtras(data, owner: owner, syncedAt: syncedAt);
       }
+      for (final row in data.stockSnapshot) {
+        if (row.itemCode.isEmpty || row.warehouse.isEmpty) continue;
+        stagedStock['${row.itemCode}|${row.warehouse}'] = row;
+      }
+      if (data.stockSnapshot.isNotEmpty) {
+        await _db.setKv(
+          stockStageKey,
+          jsonEncode(stagedStock.values.map((ear) => ear.toJson()).toList()),
+          owner: owner,
+        );
+      }
       final nextCustomerCursor = data.nextCustomerCursor ?? customerCursor;
       final nextItemCursor = data.nextItemCursor ?? itemCursor;
       final customersDone =
@@ -144,6 +163,12 @@ class SyncRepository {
     }
 
     final data = latest;
+    await _db.cacheStockSnapshots(
+      stagedStock.values.toList(),
+      owner: owner,
+      syncedAt: data.syncedAt ?? DateTime.now(),
+    );
+    await _db.setKv(stockStageKey, '', owner: owner);
     if (inactiveOutlets.isNotEmpty) {
       await _db.removeInactiveOutlets(inactiveOutlets, owner: owner);
       await _markOutboxWithInactiveOutlets(owner, inactiveOutlets);
@@ -168,6 +193,29 @@ class SyncRepository {
     return trimmed;
   }
 
+  Future<Map<String, StockSnapshotRow>> _loadStagedStock(
+    OwnerScope owner,
+  ) async {
+    final raw = await _db.getKv(stockStageKey, owner: owner);
+    if (raw == null || raw.trim().isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return {};
+      final result = <String, StockSnapshotRow>{};
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final row = StockSnapshotRow.fromJson(
+          Map<String, dynamic>.from(item),
+        );
+        if (row.itemCode.isEmpty || row.warehouse.isEmpty) continue;
+        result['${row.itemCode}|${row.warehouse}'] = row;
+      }
+      return result;
+    } catch (_) {
+      return {};
+    }
+  }
+
   Future<void> _cachePullExtras(
     SyncPullData data, {
     required OwnerScope owner,
@@ -175,11 +223,6 @@ class SyncRepository {
   }) async {
     await _db.cacheWarehouses(
       data.warehouses,
-      owner: owner,
-      syncedAt: syncedAt,
-    );
-    await _db.cacheStockSnapshots(
-      data.stockSnapshot,
       owner: owner,
       syncedAt: syncedAt,
     );

@@ -1025,4 +1025,130 @@ void main() {
     byUuid = {for (final entry in entries) entry.opUuid: entry};
     expect(byUuid['late-limit']!.status, 'failed');
   });
+
+  test('pull 1200 item dengan stok di dua halaman mengganti cache stok', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheStockSnapshots(
+      const [
+        StockSnapshotRow(
+          itemCode: 'OLD-STOCK',
+          warehouse: 'WH-OLD',
+          actualQty: 1,
+          reservedQty: 0,
+          availableQty: 1,
+          projectedQty: 1,
+        ),
+      ],
+      owner: testOwner,
+    );
+    final items = [
+      for (var i = 0; i < 1200; i++)
+        CatalogItem(itemCode: 'ITEM-$i', itemName: 'Item $i'),
+    ];
+    List<StockSnapshotRow> stockFor(List<CatalogItem> page) => [
+      for (final item in page)
+        StockSnapshotRow(
+          itemCode: item.itemCode,
+          warehouse: 'WH-A',
+          actualQty: 10,
+          reservedQty: 2,
+          availableQty: 8,
+          projectedQty: 8,
+        ),
+    ];
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      final offset = int.tryParse(itemCursor ?? '') ?? 0;
+      final page = items.skip(offset).take(1000).toList();
+      final next = offset + page.length;
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        stockSyncedAt: DateTime(2027, 1, 1),
+        items: page,
+        stockSnapshot: stockFor(page),
+        hasMoreItems: next < items.length,
+        nextItemCursor: page.isEmpty ? null : '$next',
+      );
+    };
+
+    await syncRepo.pullMasters();
+
+    expect(api.pullCalls, [(null, null), (null, '1000')]);
+    final stock = await db.getCachedStockSnapshots(owner: testOwner);
+    expect(stock, hasLength(1200));
+    expect(stock.map((e) => e.itemCode), containsAll(['ITEM-0', 'ITEM-999', 'ITEM-1000', 'ITEM-1199']));
+    expect(stock.any((e) => e.itemCode == 'OLD-STOCK'), isFalse);
+    expect(await db.getKv(stockStageKey, owner: testOwner), '');
+  });
+
+  test('pull gagal di halaman 2 mempertahankan cache stok lalu melanjutkan', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheStockSnapshots(
+      const [
+        StockSnapshotRow(
+          itemCode: 'OLD-STOCK',
+          warehouse: 'WH-OLD',
+          actualQty: 1,
+          reservedQty: 0,
+          availableQty: 1,
+          projectedQty: 1,
+        ),
+      ],
+      owner: testOwner,
+    );
+    final items = [
+      for (var i = 0; i < 1200; i++)
+        CatalogItem(itemCode: 'ITEM-$i', itemName: 'Item $i'),
+    ];
+    var failSecondPage = true;
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      final offset = int.tryParse(itemCursor ?? '') ?? 0;
+      if (offset >= 1000 && failSecondPage) {
+        throw const ApiException(
+          message: 'Tidak dapat terhubung ke server.',
+          kind: ApiErrorKind.network,
+        );
+      }
+      final page = items.skip(offset).take(1000).toList();
+      final next = offset + page.length;
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        stockSyncedAt: DateTime(2027, 1, 1),
+        items: page,
+        stockSnapshot: [
+          for (final item in page)
+            StockSnapshotRow(
+              itemCode: item.itemCode,
+              warehouse: 'WH-A',
+              actualQty: 10,
+              availableQty: 10,
+              projectedQty: 10,
+            ),
+        ],
+        hasMoreItems: next < items.length,
+        nextItemCursor: page.isEmpty ? null : '$next',
+      );
+    };
+
+    await expectLater(syncRepo.pullMasters(), throwsA(isA<ApiException>()));
+    final afterFailure = await db.getCachedStockSnapshots(owner: testOwner);
+    expect(afterFailure.map((e) => e.itemCode).toList(), ['OLD-STOCK']);
+
+    failSecondPage = false;
+    api.pullCalls.clear();
+    await syncRepo.pullMasters();
+
+    expect(api.pullCalls.first, (null, '1000'));
+    final stock = await db.getCachedStockSnapshots(owner: testOwner);
+    expect(stock, hasLength(1200));
+    expect(stock.any((e) => e.itemCode == 'ITEM-0'), isTrue);
+    expect(stock.any((e) => e.itemCode == 'ITEM-1199'), isTrue);
+    expect(stock.any((e) => e.itemCode == 'OLD-STOCK'), isFalse);
+    expect(await db.getKv(stockStageKey, owner: testOwner), '');
+  });
 }
