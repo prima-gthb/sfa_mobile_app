@@ -314,8 +314,20 @@ class SfaApi {
   }
 
   // ----------------------------------------------------------------- sync
-  Future<SyncPullData> syncPull() async =>
-      SyncPullData.fromJson(_map(await client.getData('sync.pull')));
+  Future<SyncPullData> syncPull({
+    String? customerCursor,
+    String? itemCursor,
+  }) async => SyncPullData.fromJson(
+    _map(
+      await client.getData(
+        'sync.pull',
+        query: {
+          'customer_cursor': customerCursor,
+          'item_cursor': itemCursor,
+        },
+      ),
+    ),
+  );
 
   Future<SyncPushResult> syncPush(
     List<Map<String, dynamic>> operations, {

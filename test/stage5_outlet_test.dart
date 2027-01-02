@@ -31,7 +31,10 @@ class _PullApi extends SfaApi {
   SyncPullData pullData = const SyncPullData();
 
   @override
-  Future<SyncPullData> syncPull() async => pullData;
+  Future<SyncPullData> syncPull({
+    String? customerCursor,
+    String? itemCursor,
+  }) async => pullData;
 }
 
 Future<void> _pumpAt(

@@ -16,6 +16,9 @@ import '../../core/network/sfa_api.dart';
 import '../../core/providers.dart';
 import 'outbox_policy.dart';
 
+const pullCustomerCursorKey = 'sync_pull_customer_cursor';
+const pullItemCursorKey = 'sync_pull_item_cursor';
+
 class SyncPushReport {
   const SyncPushReport({
     this.result,
@@ -80,22 +83,88 @@ class SyncRepository {
     final owner = _requireOwner();
     final fullCatalogRefresh =
         await _db.getKv(catalogFullRefreshPendingKey, owner: owner) == '1';
-    final data = await _api.syncPull();
-    final syncedAt = data.syncedAt ?? DateTime.now();
-    final disabledCodes = <String>{
-      for (final item in data.items)
-        if (item.disabled && item.itemCode.isNotEmpty) item.itemCode,
-      ...data.inactiveItemCodes,
-    };
-    await _db.cacheCatalogItems(
-      data.items,
-      owner: owner,
-      syncedAt: syncedAt,
-      replace: fullCatalogRefresh,
+    var customerCursor = _normalizeCursor(
+      await _db.getKv(pullCustomerCursorKey, owner: owner),
     );
-    if (disabledCodes.isNotEmpty) {
-      await _db.removeInactiveItems(disabledCodes, owner: owner);
+    var itemCursor = _normalizeCursor(
+      await _db.getKv(pullItemCursorKey, owner: owner),
+    );
+    var firstPage = customerCursor == null && itemCursor == null;
+    SyncPullData? latest;
+    final disabledCodes = <String>{};
+
+    while (true) {
+      final data = await _api.syncPull(
+        customerCursor: customerCursor,
+        itemCursor: itemCursor,
+      );
+      latest = data;
+      final syncedAt = data.syncedAt ?? DateTime.now();
+      final pageDisabled = <String>{
+        for (final item in data.items)
+          if (item.disabled && item.itemCode.isNotEmpty) item.itemCode,
+        ...data.inactiveItemCodes,
+      };
+      disabledCodes.addAll(pageDisabled);
+      await _db.cacheCatalogItems(
+        data.items,
+        owner: owner,
+        syncedAt: syncedAt,
+        replace: fullCatalogRefresh && firstPage,
+      );
+      if (pageDisabled.isNotEmpty) {
+        await _db.removeInactiveItems(pageDisabled, owner: owner);
+      }
+      if (data.customers.isNotEmpty) {
+        await _db.cacheOutlets(data.customers, owner: owner);
+      }
+      if (firstPage) {
+        await _cachePullExtras(data, owner: owner, syncedAt: syncedAt);
+      }
+      final nextCustomerCursor = data.nextCustomerCursor ?? customerCursor;
+      final nextItemCursor = data.nextItemCursor ?? itemCursor;
+      final customersDone =
+          !data.hasMoreCustomers || nextCustomerCursor == customerCursor;
+      final itemsDone = !data.hasMoreItems || nextItemCursor == itemCursor;
+      customerCursor = nextCustomerCursor;
+      itemCursor = nextItemCursor;
+      // Cursor baru disimpan setelah seluruh halaman berhasil ditulis ke database.
+      if (customerCursor != null) {
+        await _db.setKv(pullCustomerCursorKey, customerCursor, owner: owner);
+      }
+      if (itemCursor != null) {
+        await _db.setKv(pullItemCursorKey, itemCursor, owner: owner);
+      }
+      firstPage = false;
+      if (customersDone && itemsDone) break;
     }
+
+    final data = latest;
+    if (fullCatalogRefresh) {
+      await _db.setKv(catalogFullRefreshPendingKey, '0', owner: owner);
+    }
+    await _db.setKv(pullCustomerCursorKey, '', owner: owner);
+    await _db.setKv(pullItemCursorKey, '', owner: owner);
+    await _markOfflineOrdersWithDisabledItems(owner, disabledCodes);
+    await _db.setKv(
+      'sync_masters_at',
+      (data.syncedAt ?? DateTime.now()).toIso8601String(),
+      owner: owner,
+    );
+    return data;
+  }
+
+  String? _normalizeCursor(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed;
+  }
+
+  Future<void> _cachePullExtras(
+    SyncPullData data, {
+    required OwnerScope owner,
+    required DateTime syncedAt,
+  }) async {
     await _db.cacheWarehouses(
       data.warehouses,
       owner: owner,
@@ -106,22 +175,9 @@ class SyncRepository {
       owner: owner,
       syncedAt: syncedAt,
     );
-    if (data.customers.isNotEmpty) {
-      await _db.cacheOutlets(data.customers, owner: owner);
-    }
     if (data.salesOrders.isNotEmpty) {
       await _db.cacheOrders(data.salesOrders, owner: owner, syncedAt: syncedAt);
     }
-    if (fullCatalogRefresh) {
-      await _db.setKv(catalogFullRefreshPendingKey, '0', owner: owner);
-    }
-    await _markOfflineOrdersWithDisabledItems(owner, disabledCodes);
-    await _db.setKv(
-      'sync_masters_at',
-      syncedAt.toIso8601String(),
-      owner: owner,
-    );
-    return data;
   }
 
   Future<void> _markOfflineOrdersWithDisabledItems(

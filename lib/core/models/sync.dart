@@ -16,6 +16,10 @@ class SyncPullData {
     this.salesPerson,
     this.employeeName,
     this.inactiveItemCodes = const [],
+    this.hasMoreCustomers = false,
+    this.hasMoreItems = false,
+    this.nextCustomerCursor,
+    this.nextItemCursor,
   });
 
   final DateTime? serverTime;
@@ -29,6 +33,12 @@ class SyncPullData {
   final String? salesPerson;
   final String? employeeName;
   final List<String> inactiveItemCodes;
+  final bool hasMoreCustomers;
+  final bool hasMoreItems;
+  final String? nextCustomerCursor;
+  final String? nextItemCursor;
+
+  bool get hasMore => hasMoreCustomers || hasMoreItems;
 
   DateTime? get syncedAt => stockSyncedAt ?? serverTime;
 
@@ -64,6 +74,10 @@ class SyncPullData {
           .map((e) => e.toString().trim())
           .where((e) => e.isNotEmpty)
           .toList(),
+      hasMoreCustomers: asBool(json['customers_has_more']),
+      hasMoreItems: asBool(json['items_has_more']),
+      nextCustomerCursor: asString(json['next_customer_cursor']),
+      nextItemCursor: asString(json['next_item_cursor']),
     );
   }
 }

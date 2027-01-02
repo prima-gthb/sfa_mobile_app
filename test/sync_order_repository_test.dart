@@ -27,6 +27,9 @@ class _FakeSfaApi extends SfaApi {
 
   SyncPullData? pullResult;
   ApiException? pullError;
+  SyncPullData Function(String? customerCursor, String? itemCursor)?
+  pullPageHandler;
+  final List<(String?, String?)> pullCalls = [];
   SyncPushResult Function(List<Map<String, dynamic>> operations)? pushHandler;
   ApiException? pushError;
   List<Map<String, dynamic>>? lastPushOperations;
@@ -41,8 +44,14 @@ class _FakeSfaApi extends SfaApi {
   StockSearchResult? stockSearchResult;
 
   @override
-  Future<SyncPullData> syncPull() async {
+  Future<SyncPullData> syncPull({
+    String? customerCursor,
+    String? itemCursor,
+  }) async {
+    pullCalls.add((customerCursor, itemCursor));
     if (pullError != null) throw pullError!;
+    final handler = pullPageHandler;
+    if (handler != null) return handler(customerCursor, itemCursor);
     return pullResult ?? const SyncPullData();
   }
 
@@ -552,4 +561,131 @@ void main() {
     expect(credit.creditLimit, 50000);
     expect(credit.remaining, 40000);
   });
+
+  test('pull master mengulang halaman outlet dan item sampai habis', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    final outlets = [
+      for (var i = 0; i < 450; i++)
+        Outlet(name: 'CUST-$i', customerName: 'Outlet $i'),
+    ];
+    final items = [
+      for (var i = 0; i < 1200; i++)
+        CatalogItem(itemCode: 'ITEM-$i', itemName: 'Item $i'),
+    ];
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      final customerOffset = int.tryParse(customerCursor ?? '') ?? 0;
+      final itemOffset = int.tryParse(itemCursor ?? '') ?? 0;
+      final customerPage = outlets.skip(customerOffset).take(200).toList();
+      final itemPage = items.skip(itemOffset).take(1000).toList();
+      final nextCustomer = customerOffset + customerPage.length;
+      final nextItem = itemOffset + itemPage.length;
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        customers: customerPage,
+        items: itemPage,
+        hasMoreCustomers: nextCustomer < outlets.length,
+        hasMoreItems: nextItem < items.length,
+        nextCustomerCursor: customerPage.isEmpty ? null : '$nextCustomer',
+        nextItemCursor: itemPage.isEmpty ? null : '$nextItem',
+      );
+    };
+
+    await syncRepo.pullMasters();
+
+    expect(await db.getCachedOutlets(owner: testOwner), hasLength(450));
+    expect(await db.getCachedCatalogItems(owner: testOwner), hasLength(1200));
+    expect(api.pullCalls, [
+      (null, null),
+      ('200', '1000'),
+      ('400', '1200'),
+    ]);
+    expect(await db.getKv(pullCustomerCursorKey, owner: testOwner), '');
+    expect(await db.getKv(pullItemCursorKey, owner: testOwner), '');
+    expect(await db.getKv('sync_masters_at', owner: testOwner), isNotNull);
+  });
+
+  test(
+    'cursor pull hanya disimpan setelah halaman tertulis dan pull dilanjutkan',
+    () async {
+      final db = AppDatabase.memory();
+      addTearDown(db.close);
+      final api = _FakeSfaApi();
+      final syncRepo = SyncRepository(api, db, testOwner);
+      await db.cacheCatalogItems(
+        const [CatalogItem(itemCode: 'OLD', itemName: 'Item Lama')],
+        owner: testOwner,
+      );
+      await db.setKv(catalogFullRefreshPendingKey, '1', owner: testOwner);
+      final outlets = [
+        for (var i = 0; i < 5; i++)
+          Outlet(name: 'CUST-$i', customerName: 'Outlet $i'),
+      ];
+      final items = [
+        for (var i = 0; i < 5; i++)
+          CatalogItem(itemCode: 'ITEM-$i', itemName: 'Item $i'),
+      ];
+      var failSecondPage = false;
+      api.pullPageHandler = (customerCursor, itemCursor) {
+        if (failSecondPage && customerCursor != null) {
+          throw const ApiException(
+            message: 'Tidak dapat terhubung ke server.',
+            kind: ApiErrorKind.network,
+          );
+        }
+        final customerOffset = int.tryParse(customerCursor ?? '') ?? 0;
+        final itemOffset = int.tryParse(itemCursor ?? '') ?? 0;
+        final customerPage = outlets.skip(customerOffset).take(2).toList();
+        final itemPage = items.skip(itemOffset).take(3).toList();
+        final nextCustomer = customerOffset + customerPage.length;
+        final nextItem = itemOffset + itemPage.length;
+        return SyncPullData(
+          serverTime: DateTime(2027, 1, 1),
+          customers: customerPage,
+          items: itemPage,
+          hasMoreCustomers: nextCustomer < outlets.length,
+          hasMoreItems: nextItem < items.length,
+          nextCustomerCursor: customerPage.isEmpty ? null : '$nextCustomer',
+          nextItemCursor: itemPage.isEmpty ? null : '$nextItem',
+        );
+      };
+      failSecondPage = true;
+      await expectLater(syncRepo.pullMasters(), throwsA(isA<ApiException>()));
+      failSecondPage = false;
+
+      // Halaman pertama sudah tertulis, cursor tersimpan, master belum ditandai selesai.
+      expect(await db.getCachedOutlets(owner: testOwner), hasLength(2));
+      expect(await db.getCachedCatalogItems(owner: testOwner), hasLength(3));
+      expect(await db.getKv(pullCustomerCursorKey, owner: testOwner), '2');
+      expect(await db.getKv(pullItemCursorKey, owner: testOwner), '3');
+      expect(await db.getKv('sync_masters_at', owner: testOwner), isNull);
+      expect(
+        await db.getKv(catalogFullRefreshPendingKey, owner: testOwner),
+        '1',
+      );
+
+      api.pullCalls.clear();
+      await syncRepo.pullMasters();
+
+      expect(api.pullCalls.first, ('2', '3'));
+      final cachedOutlets = await db.getCachedOutlets(owner: testOwner);
+      final cachedItems = await db.getCachedCatalogItems(owner: testOwner);
+      expect(cachedOutlets, hasLength(5));
+      expect(cachedItems, hasLength(5));
+      expect(
+        cachedItems.where((e) => e.itemCode == 'OLD'),
+        isEmpty,
+        reason: 'katalog lama tidak boleh muncul kembali setelah resume',
+      );
+      expect(await db.getKv(pullCustomerCursorKey, owner: testOwner), '');
+      expect(await db.getKv(pullItemCursorKey, owner: testOwner), '');
+      expect(await db.getKv('sync_masters_at', owner: testOwner), isNotNull);
+      expect(
+        await db.getKv(catalogFullRefreshPendingKey, owner: testOwner),
+        '0',
+      );
+    },
+  );
 }
