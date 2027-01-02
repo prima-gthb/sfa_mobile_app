@@ -817,4 +817,212 @@ void main() {
     expect(entry.status, 'review');
     expect(entry.lastError, contains('CUST-OLD'));
   });
+
+  test('batch push maksimal 100 operasi dan titik lokasi tidak menunda pembayaran', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    final locationUuids = [
+      for (var i = 1; i <= 250; i++) 'loc-${i.toString().padLeft(3, '0')}',
+    ];
+    for (final uuid in locationUuids) {
+      await syncRepo.enqueue(
+        opType: 'location_point',
+        opUuid: uuid,
+        payload: {
+          'point_uuid': uuid,
+          'latitude': -5.14,
+          'longitude': 119.43,
+          'accuracy': 5,
+          'recorded_at': '2027-01-02T01:00:00Z',
+        },
+      );
+    }
+    final paymentUuids = ['pay-1', 'pay-2', 'pay-3'];
+    for (final uuid in paymentUuids) {
+      await syncRepo.enqueue(
+        opType: 'payment_entry_draft',
+        opUuid: uuid,
+        payload: {
+          'uuid': uuid,
+          'customer': 'CUST-1',
+          'sales_invoice': 'ACC-SINV-1',
+          'amount': 10000,
+          'mode_of_payment': 'Cash',
+        },
+      );
+    }
+    final calls = <List<Map<String, dynamic>>>[];
+    api.pushHandler = (ops) {
+      calls.add(ops);
+      return SyncPushResult(
+        total: ops.length,
+        success: ops.length,
+        results: [
+          for (final op in ops)
+            SyncOperationResult(
+              opUuid: op['op_uuid'] as String,
+              type: op['type'] as String,
+              status: 'success',
+              data: op['type'] == 'payment_entry_draft'
+                  ? {
+                      'payment': {
+                        'name': 'ACC-PAY-${op['op_uuid']}',
+                        'uuid': op['op_uuid'],
+                      },
+                    }
+                  : {'name': 'LOC-${op['op_uuid']}'},
+            ),
+        ],
+      );
+    };
+
+    final report = await syncRepo.pushOutbox();
+
+    expect(calls.every((call) => call.length <= 100), isTrue);
+    expect(report.entriesProcessed, 253);
+    expect(
+      calls.first.map((op) => op['type']).toSet(),
+      {'payment_entry_draft'},
+    );
+    expect(
+      calls.first.map((op) => op['op_uuid']).toList(),
+      paymentUuids,
+    );
+    final sentLocations = [
+      for (final call in calls.skip(1))
+        for (final op in call) op['op_uuid'] as String,
+    ];
+    expect(sentLocations, locationUuids);
+    expect(
+      calls.skip(1).map((call) => call.length).toList(),
+      [100, 100, 50],
+    );
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    expect(entries.every((e) => e.status == 'synced'), isTrue);
+  });
+
+  test('urutan transaksi dan absensi tetap terjaga saat batch dipecah 100', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    final orderUuids = [
+      for (var i = 1; i <= 150; i++) 'ord-${i.toString().padLeft(3, '0')}',
+    ];
+    for (final uuid in orderUuids) {
+      await syncRepo.enqueue(
+        opType: 'sales_order',
+        opUuid: uuid,
+        payload: {'uuid': uuid, 'customer': 'CUST-1', 'items': const []},
+      );
+    }
+    await syncRepo.enqueue(
+      opType: 'attendance_checkin',
+      opUuid: 'absen-masuk',
+      payload: {'uuid': 'absen-masuk', 'device_time': '2027-01-02T01:00:00Z'},
+    );
+    await syncRepo.enqueue(
+      opType: 'attendance_checkout',
+      opUuid: 'absen-pulang',
+      payload: {'uuid': 'absen-pulang', 'device_time': '2027-01-02T09:00:00Z'},
+    );
+    final calls = <List<Map<String, dynamic>>>[];
+    api.pushHandler = (ops) {
+      calls.add(ops);
+      return SyncPushResult(
+        total: ops.length,
+        success: ops.length,
+        results: [
+          for (final op in ops)
+            SyncOperationResult(
+              opUuid: op['op_uuid'] as String,
+              type: op['type'] as String,
+              status: 'success',
+              data: const {'name': 'OK'},
+            ),
+        ],
+      );
+    };
+
+    await syncRepo.pushOutbox();
+
+    expect(calls.map((call) => call.length).toList(), [100, 52]);
+    final flattened = [
+      for (final call in calls)
+        for (final op in call) op['op_uuid'] as String,
+    ];
+    expect(flattened, [...orderUuids, 'absen-masuk', 'absen-pulang']);
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    expect(entries.every((e) => e.status == 'synced'), isTrue);
+  });
+
+  test('entri failed karena batas 100 operasi dikembalikan ke pending sekali', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'old-limit',
+      payload: {'uuid': 'old-limit', 'customer': 'CUST-1', 'items': const []},
+    );
+    await db.updateOutboxEntry(
+      'old-limit',
+      owner: testOwner,
+      status: const Value('failed'),
+      attempts: const Value(5),
+      lastError: const Value('Maksimal 100 operasi per push.'),
+    );
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'other-failed',
+      payload: {'uuid': 'other-failed', 'customer': 'CUST-1', 'items': const []},
+    );
+    await db.updateOutboxEntry(
+      'other-failed',
+      owner: testOwner,
+      status: const Value('failed'),
+      attempts: const Value(5),
+      lastError: const Value('Item tidak valid'),
+    );
+    api.pushHandler = (ops) => SyncPushResult(
+      total: ops.length,
+      success: ops.length,
+      results: [
+        for (final op in ops)
+          SyncOperationResult(
+            opUuid: op['op_uuid'] as String,
+            type: op['type'] as String,
+            status: 'success',
+            data: const {'name': 'OK'},
+          ),
+      ],
+    );
+
+    await syncRepo.pushOutbox();
+    var entries = await db.getOutboxEntries(owner: testOwner);
+    var byUuid = {for (final entry in entries) entry.opUuid: entry};
+    expect(byUuid['old-limit']!.status, 'synced');
+    expect(byUuid['other-failed']!.status, 'failed');
+    expect(await db.getKv(outboxBatchLimitRequeueKey, owner: testOwner), '1');
+
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'late-limit',
+      payload: {'uuid': 'late-limit', 'customer': 'CUST-1', 'items': const []},
+    );
+    await db.updateOutboxEntry(
+      'late-limit',
+      owner: testOwner,
+      status: const Value('failed'),
+      attempts: const Value(5),
+      lastError: const Value('Maksimal 100 operasi per push.'),
+    );
+    await syncRepo.pushOutbox();
+    entries = await db.getOutboxEntries(owner: testOwner);
+    byUuid = {for (final entry in entries) entry.opUuid: entry};
+    expect(byUuid['late-limit']!.status, 'failed');
+  });
 }

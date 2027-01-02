@@ -18,6 +18,8 @@ import 'outbox_policy.dart';
 
 const pullCustomerCursorKey = 'sync_pull_customer_cursor';
 const pullItemCursorKey = 'sync_pull_item_cursor';
+const maxPushOperationsPerBatch = 100;
+const outboxBatchLimitRequeueKey = 'outbox_batch_limit_requeue_v1';
 
 class SyncPushReport {
   const SyncPushReport({
@@ -217,6 +219,28 @@ class SyncRepository {
     }
   }
 
+  Future<void> _requeueBatchLimitFailures(OwnerScope owner) async {
+    final done = await _db.getKv(outboxBatchLimitRequeueKey, owner: owner);
+    if (done == '1') return;
+    final entries = await _db.getOutboxEntries(
+      owner: owner,
+      statuses: const ['failed'],
+    );
+    for (final entry in entries) {
+      final error = (entry.lastError ?? '').toLowerCase();
+      if (!error.contains('100 operasi')) continue;
+      await _db.updateOutboxEntry(
+        entry.opUuid,
+        owner: owner,
+        status: const Value('pending'),
+        attempts: const Value(0),
+        lastError: const Value(null),
+        nextAttemptAt: const Value(null),
+      );
+    }
+    await _db.setKv(outboxBatchLimitRequeueKey, '1', owner: owner);
+  }
+
   Future<void> _markOfflineOrdersWithDisabledItems(
     OwnerScope owner,
     Set<String> disabled,
@@ -291,6 +315,7 @@ class SyncRepository {
     String? appVersion,
   }) async {
     final owner = _requireOwner();
+    await _requeueBatchLimitFailures(owner);
     final results = <SyncOperationResult>[];
     var total = 0;
     var success = 0;
@@ -395,6 +420,19 @@ class SyncRepository {
   }
 
   _OutboxPlan _planOutbox(List<SyncOutboxEntry> all, DateTime now) {
+    final transactions = _planOutboxPass(all, now, allowLocations: false);
+    if (transactions.batch.isNotEmpty) return transactions;
+    return _planOutboxPass(all, now, allowLocations: true);
+  }
+
+  bool _isLocationPoint(SyncOutboxEntry entry) =>
+      entry.opType == 'location_point';
+
+  _OutboxPlan _planOutboxPass(
+    List<SyncOutboxEntry> all,
+    DateTime now, {
+    required bool allowLocations,
+  }) {
     final batch = <SyncOutboxEntry>[];
     final selected = <String>{};
     final holds = <_OutboxHold>[];
@@ -410,6 +448,7 @@ class SyncRepository {
     var batchClosed = false;
 
     for (final entry in all) {
+      if (!allowLocations && _isLocationPoint(entry)) continue;
       final visitRelated = _isVisitRelated(entry);
       final key = visitRelated ? _visitKey(entry) : null;
       if (key != null && !seenVisitKeys.contains(key)) {
@@ -502,11 +541,14 @@ class SyncRepository {
             key != null &&
             key == batchVisitKey;
       } else if (batchKind == 'plain') {
-        canJoinBatch = !visitRelated;
+        canJoinBatch = !visitRelated && !_isLocationPoint(entry);
+      } else if (batchKind == 'location') {
+        canJoinBatch = _isLocationPoint(entry);
       } else {
         canJoinBatch = false;
       }
       if (!canJoinBatch) break;
+      if (batch.length >= maxPushOperationsPerBatch) break;
 
       batch.add(entry);
       selected.add(entry.opUuid);
@@ -517,6 +559,8 @@ class SyncRepository {
         } else if (visitRelated) {
           batchKind = 'visit';
           batchVisitKey = key;
+        } else if (_isLocationPoint(entry)) {
+          batchKind = 'location';
         } else {
           batchKind = 'plain';
         }
