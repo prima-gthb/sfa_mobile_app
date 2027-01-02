@@ -209,6 +209,41 @@ void main() {
     expect(bytes.length, greaterThan(20));
   });
 
+  test('receipt printer menangani kutip melengkung, emoji, dan huruf non-Latin', () async {
+    const data = ReceiptData(
+      title: 'NOTA PENJUALAN',
+      invoiceName: 'ACC-SINV-SPECIAL',
+      dateText: '2027-01-02',
+      customerName: 'Warung “Bu Sri” 🚀 東京',
+      customerId: 'CUST-SPECIAL',
+      companyName: 'Prima “Plantation” 🌱',
+      currency: 'IDR',
+      items: [
+        ReceiptItem(
+          name: 'Kopi ‘Arabica’ ☕ 特選',
+          qty: 1,
+          uom: 'Nos',
+          rate: 10000,
+          amount: 10000,
+        ),
+      ],
+      total: 10000,
+      paid: 10000,
+      outstanding: 0,
+    );
+
+    expect(
+      sanitizeReceiptText('Warung “Bu Sri” ‘Arabica’ — ☕ 東京'),
+      'Warung "Bu Sri" \'Arabica\' - ? ??',
+    );
+    expect(data.customerName, 'Warung “Bu Sri” 🚀 東京');
+
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final bytes = await buildEscPosReceipt(data);
+    expect(bytes, isNotEmpty);
+    expect(bytes.length, greaterThan(20));
+  });
+
   test('SfaApi canvass: endpoint dan envelope', () async {
     final requests = <RequestOptions>[];
     final adapter = _FakeAdapter((options) async {
