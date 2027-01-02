@@ -695,11 +695,16 @@ class SyncRepository {
       if (unresolved == null || selected.contains(unresolved.opUuid)) {
         return null;
       }
-      return unresolved;
+      final isVisitStep =
+          unresolved.opType == 'visit_checkin' ||
+          unresolved.opType == 'visit_checkout';
+      // Transaksi lain (order, pembayaran) yang gagal tidak boleh menahan
+      // check-in kunjungan berikutnya; server tetap penentu kunjungan aktif.
+      return isVisitStep ? unresolved : null;
     }
     if (checkin == null &&
         pendingCheckin != null &&
-        pendingCheckin.status == 'pending' &&
+        pendingCheckin.opType == 'visit_checkin' &&
         !selected.contains(pendingCheckin.opUuid)) {
       return pendingCheckin;
     }
