@@ -28,6 +28,35 @@ class _FakeAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _StreamingAdapter implements HttpClientAdapter {
+  _StreamingAdapter(this.handler);
+
+  final Future<ResponseBody> Function(RequestOptions options, int bodyBytes)
+  handler;
+  final List<RequestOptions> requests = [];
+  final List<int> bodySizes = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    var size = 0;
+    if (requestStream != null) {
+      await for (final chunk in requestStream) {
+        size += chunk.length;
+      }
+    }
+    bodySizes.add(size);
+    return handler(options, size);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 ResponseBody _jsonBody(Map<String, dynamic> body, {int status = 200}) {
   return ResponseBody.fromString(
     jsonEncode(body),
@@ -343,4 +372,71 @@ void main() {
     expect(adapter.requests, hasLength(1));
   });
 
+  test('retry setelah refresh gagal dengan 500 tidak memicu logout', () async {
+    var callCount = 0;
+    final adapter = _FakeAdapter((options) async {
+      callCount += 1;
+      if (callCount == 1) {
+        return _jsonBody({'exc_type': 'AuthenticationError'}, status: 401);
+      }
+      return _jsonBody({'exc_type': 'ServerError'}, status: 500);
+    });
+    var unauthorizedCalls = 0;
+    final client = _client(
+      adapter,
+      token: 'token',
+      refresher: () async => true,
+      onUnauthorized: () => unauthorizedCalls += 1,
+    );
+
+    await expectLater(
+      client.getData('auth.me'),
+      throwsA(
+        isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.server),
+      ),
+    );
+    expect(unauthorizedCalls, 0);
+    expect(adapter.requests, hasLength(2));
+  });
+
+  test('upload FormData diulang setelah refresh dengan clone', () async {
+    var callCount = 0;
+    final adapter = _StreamingAdapter((options, bodyBytes) async {
+      callCount += 1;
+      if (callCount == 1) {
+        return _jsonBody({'exc_type': 'AuthenticationError'}, status: 401);
+      }
+      return _jsonBody({
+        'message': {'file_url': '/private/files/selfie.jpg'},
+      });
+    });
+    var refreshCalls = 0;
+    final dio = Dio()..httpClientAdapter = adapter;
+    final client = ApiClient(
+      serverUrl: 'https://erp.example.com',
+      tokenReader: () async => 'token',
+      tokenRefresher: () async {
+        refreshCalls += 1;
+        return true;
+      },
+      onUnauthorized: () => fail('onUnauthorized tidak boleh dipanggil'),
+      dio: dio,
+    );
+
+    final url = await client.uploadFile(
+      Uint8List.fromList([1, 2, 3, 4]),
+      filename: 'selfie.jpg',
+    );
+
+    expect(url, '/private/files/selfie.jpg');
+    expect(refreshCalls, 1);
+    expect(adapter.requests, hasLength(2));
+    expect(adapter.requests.first.data, isA<FormData>());
+    expect(adapter.requests.last.data, isA<FormData>());
+    expect(
+      identical(adapter.requests.first.data, adapter.requests.last.data),
+      isFalse,
+    );
+    expect(adapter.bodySizes.every((size) => size > 0), isTrue);
+  });
 }

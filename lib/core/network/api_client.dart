@@ -156,12 +156,13 @@ class ApiClient {
     ErrorInterceptorHandler handler, {
     required DioException originalError,
   }) async {
+    final data = request.data;
     try {
       final headers = Map<String, dynamic>.from(request.headers)
         ..removeWhere((key, _) => key.toLowerCase() == 'authorization');
       final response = await _dio.request<dynamic>(
         request.path,
-        data: request.data,
+        data: data is FormData ? data.clone() : data,
         queryParameters: request.queryParameters,
         options: Options(
           method: request.method,
@@ -172,14 +173,15 @@ class ApiClient {
         ),
       );
       handler.resolve(response);
-      return;
+    } on DioException catch (retryError) {
+      if (retryError.response?.statusCode == 401) {
+        onUnauthorized?.call();
+      }
+      handler.next(retryError);
     } catch (_) {
-      // lanjut ke handler error di bawah
+      // Kegagalan retry yang bukan 401 tidak memicu logout.
+      handler.next(originalError);
     }
-    if (originalError.response?.statusCode == 401) {
-      onUnauthorized?.call();
-    }
-    handler.next(originalError);
   }
 
   Future<bool> ping() async {
