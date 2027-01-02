@@ -357,28 +357,37 @@ class SyncRepository {
       for (final entry in entries) {
         if (entry.opType == queueActionOpType) continue;
         if (!_entryMatchesDecision(entry, decision)) continue;
-        final reference = (decision.reference ?? '').trim();
-        final reason = (decision.reason ?? '').trim();
-        final note =
-            'Diarsipkan ($decisionLabel): '
-            '${reference.isEmpty ? '-' : reference} - '
-            '${reason.isEmpty ? '-' : reason}';
-        final existingServer = entry.serverName?.trim() ?? '';
-        await _db.updateOutboxEntry(
-          entry.opUuid,
-          owner: owner,
-          status: const Value('archived'),
-          lastError: Value(note),
-          nextAttemptAt: const Value(null),
-          serverName: Value(
-            existingServer.isNotEmpty
-                ? existingServer
-                : (reference.isEmpty ? null : reference),
-          ),
-        );
-        await _markDependentsForReview(owner, entry, decision);
+        await _archiveEntryForDecision(owner, entry, decision);
       }
     }
+  }
+
+  Future<void> _archiveEntryForDecision(
+    OwnerScope owner,
+    SyncOutboxEntry entry,
+    QueueDecision decision,
+  ) async {
+    final decisionLabel = decision.decision.trim();
+    final reference = (decision.reference ?? '').trim();
+    final reason = (decision.reason ?? '').trim();
+    final note =
+        'Diarsipkan ($decisionLabel): '
+        '${reference.isEmpty ? '-' : reference} - '
+        '${reason.isEmpty ? '-' : reason}';
+    final existingServer = entry.serverName?.trim() ?? '';
+    await _db.updateOutboxEntry(
+      entry.opUuid,
+      owner: owner,
+      status: const Value('archived'),
+      lastError: Value(note),
+      nextAttemptAt: const Value(null),
+      serverName: Value(
+        existingServer.isNotEmpty
+            ? existingServer
+            : (reference.isEmpty ? null : reference),
+      ),
+    );
+    await _markDependentsForReview(owner, entry, decision);
   }
 
   String? _canonicalReviewOpType(String? raw) {
@@ -1071,6 +1080,18 @@ class SyncRepository {
           'Tidak ada respons untuk operasi ini.',
         );
         continue;
+      }
+      final decisionData = opResult.data?['queue_decision'];
+      if (!opResult.isSuccess &&
+          !opResult.isConflict &&
+          decisionData is Map) {
+        final decision = QueueDecision.fromJson(
+          Map<String, dynamic>.from(decisionData),
+        );
+        if (decision.isFinalDecision) {
+          await _archiveEntryForDecision(owner, entry, decision);
+          continue;
+        }
       }
       if (opResult.isSuccess) {
         final order = opResult.orderResult?.order;

@@ -195,6 +195,11 @@ class QueueDecision {
   final String? decidedBy;
   final DateTime? decidedAt;
 
+  bool get isFinalDecision {
+    final normalized = decision.trim().toLowerCase();
+    return normalized == 'ditolak' || normalized == 'sudah dicatat';
+  }
+
   factory QueueDecision.fromJson(Map<String, dynamic> json) => QueueDecision(
     actionUuid: asString(json['action_uuid']) ?? '',
     transactionType: asString(json['transaction_type']) ?? '',

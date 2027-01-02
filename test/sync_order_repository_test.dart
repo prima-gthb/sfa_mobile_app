@@ -1843,4 +1843,69 @@ void main() {
     expect(entry.lastError, contains('REF-INV'));
     expect(await db.activeOutboxCount(testOwner), 0);
   });
+
+  test('push yang mengembalikan keputusan final mengarsipkan entri tanpa eksekusi ulang', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await syncRepo.enqueue(
+      opType: 'canvass_invoice',
+      opUuid: 'inv-dec-push',
+      payload: {
+        'uuid': 'inv-dec-push',
+        'customer': 'CUST-1',
+        'session': 'CS-1',
+        'items': const [],
+      },
+    );
+    final calls = <List<Map<String, dynamic>>>[];
+    api.pushHandler = (ops) {
+      calls.add(ops);
+      return SyncPushResult(
+        total: ops.length,
+        failed: ops.length,
+        results: [
+          for (final op in ops)
+            SyncOperationResult(
+              opUuid: op['op_uuid'] as String,
+              type: 'canvass_invoice',
+              status: 'failed',
+              message: 'Transaksi sudah diputuskan Ditolak (REF-1): Sesi ditutup',
+              errorCode: 'queue_decision_final',
+              data: {
+                'queue_decision': {
+                  'action_uuid': 'act-push',
+                  'transaction_type': 'canvass_invoice',
+                  'transaction_uuid': op['op_uuid'],
+                  'decision': 'Ditolak',
+                  'decision_reference': 'REF-1',
+                  'decision_reason': 'Sesi ditutup',
+                  'decided_by': 'manager@example.test',
+                },
+              },
+            ),
+        ],
+      );
+    };
+
+    await syncRepo.pushOutbox();
+
+    expect(calls, hasLength(1));
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    expect(entries, hasLength(1));
+    final entry = entries.single;
+    expect(entry.status, 'archived');
+    expect(entry.payloadJson, contains('CS-1'));
+    expect(entry.lastError, contains('Diarsipkan (Ditolak)'));
+    expect(entry.lastError, contains('REF-1'));
+    expect(entry.lastError, contains('Sesi ditutup'));
+    expect(entry.serverName, 'REF-1');
+    expect(await db.activeOutboxCount(testOwner), 0);
+
+    api.lastPushOperations = null;
+    final second = await syncRepo.pushOutbox();
+    expect(second.entriesProcessed, 0);
+    expect(api.lastPushOperations, isNull);
+  });
 }
