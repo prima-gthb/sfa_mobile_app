@@ -12,10 +12,11 @@ import 'package:sfa_mobile/core/models/billing.dart';
 import 'package:sfa_mobile/core/models/credit.dart';
 import 'package:sfa_mobile/core/models/outlet.dart';
 import 'package:sfa_mobile/core/models/sfa_config.dart';
-import 'package:sfa_mobile/core/models/supervision.dart';
+import 'package:sfa_mobile/core/models/supervision.dart' hide RouteStop;
 import 'package:sfa_mobile/core/models/today_route.dart';
 import 'package:sfa_mobile/core/media/photo_service.dart';
 import 'package:sfa_mobile/core/models/user_profile.dart';
+import 'package:sfa_mobile/core/models/visit.dart';
 import 'package:sfa_mobile/core/network/api_client.dart';
 import 'package:sfa_mobile/core/network/sfa_api.dart';
 import 'package:sfa_mobile/core/theme/app_theme.dart';
@@ -330,6 +331,77 @@ void main() {
     final delegate =
         grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
     expect(delegate.crossAxisCount, 2);
+  });
+
+  testWidgets('HomeTab rute hari ini 320 dp skala 1.5 tanpa overflow', (
+    tester,
+  ) async {
+    final visit = Visit(
+      name: 'SV-1',
+      customer: 'CUST-1',
+      customerName: 'Toko Makmur Sejahtera Abadi',
+      status: 'Checked In',
+      geoStatus: 'Within Radius',
+      checkinTime: DateTime(2027, 1, 2, 8),
+    );
+    await _pumpAt(
+      tester,
+      const HomeTab(),
+      size: const Size(320, 800),
+      textScale: 1.5,
+      overrides: [
+        userProfileProvider.overrideWithValue(
+          const UserProfile(
+            user: 'sales@example.test',
+            fullName: 'Sales Lapangan',
+            roles: ['Sales User', 'Sales Manager', 'Canvasser', 'Stock User'],
+            salesPerson: 'SP-1',
+          ),
+        ),
+        attendanceStatusProvider.overrideWith(
+          (ref) async => const AttendanceStatus(clockedIn: true),
+        ),
+        todayRouteProvider.overrideWith(
+          (ref) async => TodayRoute(
+            fetchedAt: DateTime(2027, 1, 2),
+            routePlan: const RoutePlanHeader(name: 'RP-0001', weekOfMonth: 1),
+            stops: [
+              RouteStop(
+                name: 'STOP-1',
+                customer: 'CUST-1',
+                customerName: 'Toko Makmur Sejahtera Abadi',
+                sequence: 1,
+                distanceFromPrevKm: 12.5,
+                visit: visit,
+              ),
+              const RouteStop(
+                name: 'STOP-2',
+                customer: 'CUST-2',
+                customerName: 'Toko Kedua Yang Namanya Cukup Panjang',
+                sequence: 2,
+              ),
+            ],
+          ),
+        ),
+        activeVisitProvider.overrideWith((ref) async => visit),
+        sfaConfigProvider.overrideWithValue(const SfaConfig(settings: {})),
+      ],
+    );
+    await tester.scrollUntilVisible(
+      find.text('RP-0001 • Minggu 1'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('RP-0001 • Minggu 1'), findsOneWidget);
+    expect(find.text('2 stop'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Lanjutkan'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Lanjutkan'), findsOneWidget);
+    expect(find.text('Check-in'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('AttendanceActionPanel 320 dp skala 1.5 menolak tanpa selfie', (

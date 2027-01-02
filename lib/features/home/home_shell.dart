@@ -231,9 +231,8 @@ class _ActiveVisitCard extends ConsumerWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  onPressed: () => context.push(
-                    '/visit/${Uri.encodeComponent(visit.name)}',
-                  ),
+                  onPressed: () =>
+                      context.push('/visit/${Uri.encodeComponent(visit.name)}'),
                   child: const Text('Check-out'),
                 ),
               ],
@@ -346,9 +345,7 @@ class _HomeMenuGrid extends StatelessWidget {
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
@@ -405,12 +402,15 @@ class _TodayRouteSection extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   StatusChip(
-                    label: '${route.routePlan?.name ?? '-'} • Minggu ${route.routePlan?.weekOfMonth ?? '-'}',
+                    label:
+                        '${route.routePlan?.name ?? '-'} • Minggu ${route.routePlan?.weekOfMonth ?? '-'}',
                   ),
-                  const SizedBox(width: 8),
                   Text(
                     '${route.stops.length} stop',
                     style: Theme.of(context).textTheme.bodySmall,
@@ -437,18 +437,19 @@ class _TodayRouteSection extends ConsumerWidget {
                   ),
                   trailing: stop.hasActiveVisit
                       ? FilledButton.tonal(
-                          onPressed: () => context.push('/visit/${stop.visit!.name}'),
+                          onPressed: () =>
+                              context.push('/visit/${stop.visit!.name}'),
                           child: const Text('Lanjutkan'),
                         )
                       : stop.hasCompletedVisit
-                          ? const Icon(Icons.check_circle, color: AppTokens.success)
-                          : FilledButton(
-                              onPressed: () => context.push(
-                                '/checkin/${Uri.encodeComponent(stop.customer)}',
-                                extra: stop.name,
-                              ),
-                              child: const Text('Check-in'),
-                            ),
+                      ? const Icon(Icons.check_circle, color: AppTokens.success)
+                      : FilledButton(
+                          onPressed: () => context.push(
+                            '/checkin/${Uri.encodeComponent(stop.customer)}',
+                            extra: stop.name,
+                          ),
+                          child: const Text('Check-in'),
+                        ),
                 ),
               ),
           ],
