@@ -573,6 +573,147 @@ void main() {
     },
   );
 
+  testWidgets(
+    'DashboardScreen ringkasan 320 dp skala 1.5: kartu capaian, tren, kunjungan, order tanpa overflow',
+    (tester) async {
+      final requested = <String>[];
+      await _pumpAt(
+        tester,
+        const DashboardScreen(),
+        size: const Size(320, 800),
+        textScale: 1.5,
+        overrides: [
+          userProfileProvider.overrideWithValue(
+            const UserProfile(
+              user: 'sales@example.test',
+              fullName: 'Sales Lapangan',
+              salesPerson: 'SP-1',
+              company: 'PT Contoh',
+            ),
+          ),
+          dashboardProvider.overrideWith((ref, period) async {
+            requested.add(period);
+            return DashboardData(
+              period: PeriodRange(
+                period: period,
+                fromDate: DateTime(2027, 1, 1),
+                toDate: DateTime(2027, 1, 31),
+              ),
+              summary: const SalesSummaryRow(
+                salesPerson: 'SP-1',
+                salesPersonName: 'Sales Lapangan',
+                targetAmount: 100000000,
+                actualAmount: 87500000,
+                salesInvoiceAmount: 65000000,
+                orderUnbilledAmount: 12500000,
+                achievementPct: 87.5,
+                outstandingAmount: 45000000,
+                targetCalls: 20,
+                totalCalls: 12,
+                additionalCalls: 2,
+                effectiveCalls: 9,
+                strikeRate: 75,
+                completedVisits: 8,
+                clockedIn: true,
+                lastCheckin: null,
+                lastSync: SyncSummary(
+                  name: 'SYNC-1',
+                  status: 'Success',
+                  finishedAt: null,
+                  totalRecords: 14,
+                ),
+              ),
+              trend: [
+                DashboardTrendPoint(
+                  date: DateTime(2027, 1, 1),
+                  amount: 45000000,
+                ),
+                DashboardTrendPoint(
+                  date: DateTime(2027, 1, 2),
+                  amount: 42500000,
+                ),
+              ],
+              recentVisits: [
+                SupervisionVisit(
+                  name: 'SV-1',
+                  customer: 'CUST-1',
+                  customerName: 'Toko Makmur Sejahtera Abadi',
+                  status: 'Completed',
+                  checkinTime: DateTime(2027, 1, 2, 8, 30),
+                  geoStatus: 'Valid',
+                  hasOrder: true,
+                  durationMinutes: 35,
+                ),
+              ],
+              recentOrders: [
+                RecentOrder(
+                  name: 'SAL-ORD-2027-0001',
+                  customer: 'CUST-1',
+                  customerName: 'Toko Makmur Sejahtera Abadi',
+                  status: 'Paid',
+                  transactionDate: DateTime(2027, 1, 2),
+                  grandTotal: 12500000,
+                  currency: 'IDR',
+                ),
+              ],
+            );
+          }),
+        ],
+      );
+
+      expect(requested, ['today']);
+      expect(find.byKey(const Key('dashboardAchievementCard')), findsOneWidget);
+      expect(find.byType(MetricCard), findsNWidgets(4));
+      expect(find.text('Capaian Omset'), findsOneWidget);
+      expect(find.text('Toko Makmur Sejahtera Abadi'), findsNWidgets(2));
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('dashboardTrendCard')),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const Key('dashboardTrendCard')), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Order Terbaru'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Order Terbaru'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Bulan Ini'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bulan Ini'));
+      await tester.pumpAndSettle();
+      expect(requested, ['today', 'month']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DashboardScreen tanpa data menampilkan empty state pada 320 dp skala 1.5',
+    (tester) async {
+      await _pumpAt(
+        tester,
+        const DashboardScreen(),
+        size: const Size(320, 800),
+        textScale: 1.5,
+        overrides: [
+          userProfileProvider.overrideWithValue(
+            const UserProfile(user: 'sales@example.test', fullName: 'Sales'),
+          ),
+          dashboardProvider.overrideWith(
+            (ref, period) async => DashboardData(
+              period: PeriodRange(period: period, fromDate: null, toDate: null),
+            ),
+          ),
+        ],
+      );
+      expect(find.text('Belum ada data dashboard'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Audit ukuran 320/360/412/840 dp dan landscape tanpa overflow', (
     tester,
   ) async {

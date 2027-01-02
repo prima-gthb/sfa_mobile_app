@@ -134,9 +134,12 @@ Fitur:
   disinkronkan lewat `sync.push` (tanpa duplikat saat retry/konflik). Tab Draft Pembayaran menampilkan
   status draft/terkonfirmasi; tombol **Konfirmasi Pembayaran** hanya muncul untuk role `Accounts User`
   (server tetap memverifikasi role).
-- **Dashboard Pribadi** (`features/dashboard/`): pilihan periode Hari Ini/Minggu Ini/Bulan Ini, target vs
-  capaian, piutang, call & strike rate, status absensi, sinkron terakhir, tren omset, kunjungan & order
-  terbaru. Sales Manager tanpa Sales Person melihat agregat tim sesuai scope.
+- **Dashboard Pribadi** (`features/dashboard/`): header sapaan + avatar inisial, pemilih periode
+  Hari Ini/Minggu Ini/Bulan Ini, kartu capaian omset (nilai capaian, target, progress bar, rentang
+  tanggal, invoice, SO belum tertagih), ringkasan aktivitas (piutang, call, strike rate, absensi),
+  kartu sinkron terakhir, grafik batang tren omset yang bisa di-scroll horizontal, serta daftar
+  kunjungan & order terbaru dalam kartu dengan badge status semantik. Sales Manager tanpa Sales
+  Person melihat agregat tim sesuai scope (metrik total + ringkasan tim dengan progress bar).
 - **Supervisi Tim** (`features/supervision/`, hanya role Sales Manager): 5 tab — Ringkasan (metrik per
   anggota + total tim), Tim (status absen, kunjungan hari ini, lokasi/sinkron terakhir, badge mock),
   Rute (rencana vs aktual + kunjungan additional), Peringatan (luar radius, mock, GPS mati, outlet lama),
@@ -905,6 +908,9 @@ Penyesuaian tampilan Flutter agar mengikuti gaya Frappe UI:
   daftar order dan kartu antrean dengan tone `Ditahan`/`Perlu Review`/`Gagal`), Login (kartu
   terpusat), Profil, Daftar/Detail Kunjungan, Outlet, Billing, Detail Order, Form Order, serta
   warna hardcoded di layar lain diganti token semantik.
+- Redesign **Dashboard Pribadi** (`features/dashboard/dashboard_screen.dart`): kartu capaian
+  omset gradien biru dengan progress bar, ringkasan aktivitas responsif, grafik batang tren omset,
+  daftar kunjungan/order terbaru ringkas, tombol refresh di AppBar, dan pull-to-refresh.
 
 Validasi: `flutter analyze` bersih (0 issue); **158 test Flutter lulus** (`flutter test`), termasuk
 audit responsif 320/360/412/840 dp skala 1.0/1.5.
