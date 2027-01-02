@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../core/db/app_database.dart';
 import '../../core/models/billing.dart';
 import '../../core/models/canvass.dart';
 import '../../core/network/api_exception.dart';
@@ -30,6 +31,12 @@ class CanvassRepository {
         depositedAmount: depositedAmount,
         deposits: deposits.map((e) => e.toJson()).toList(),
         notes: notes,
+      );
+
+  Future<List<SyncOutboxEntry>> sessionBlockers(CanvassSession session) =>
+      _syncRepository.sessionBlockingEntries(
+        session.name,
+        sessionUuid: session.uuid,
       );
 
   Future<CanvassSessionMutationResult> reconcile({required String name, String? notes}) =>

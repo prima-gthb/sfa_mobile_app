@@ -302,6 +302,40 @@ class SyncRepository {
     }
   }
 
+  Future<List<SyncOutboxEntry>> sessionBlockingEntries(
+    String sessionName, {
+    String? sessionUuid,
+  }) async {
+    final owner = _requireOwner();
+    final identifiers = <String>{
+      sessionName.trim(),
+      if (sessionUuid != null) sessionUuid.trim(),
+    }..remove('');
+    if (identifiers.isEmpty) return const [];
+    final entries = await _db.getOutboxEntries(
+      owner: owner,
+      statuses: activeOutboxStatuses,
+    );
+    return entries.where((entry) {
+      if (entry.opType == queueActionOpType) return false;
+      Map<String, dynamic> payload;
+      try {
+        payload = Map<String, dynamic>.from(
+          jsonDecode(entry.payloadJson) as Map,
+        );
+      } catch (_) {
+        return false;
+      }
+      for (final key in const ['session', 'canvass_session']) {
+        final value = payload[key]?.toString().trim();
+        if (value != null && value.isNotEmpty && identifiers.contains(value)) {
+          return true;
+        }
+      }
+      return false;
+    }).toList();
+  }
+
   Future<void> _markOutboxWithInactiveOutlets(
     OwnerScope owner,
     Set<String> inactiveOutlets,

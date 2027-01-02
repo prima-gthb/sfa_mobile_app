@@ -3,12 +3,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/db/app_database.dart';
 import '../../core/models/canvass.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/form_controls.dart';
 import '../auth/auth_controller.dart';
+import '../sync/sync_controller.dart';
+import '../sync/sync_repository.dart';
 import 'canvass_providers.dart';
 import '../../core/theme/app_tokens.dart';
 
@@ -87,82 +90,188 @@ class _CanvassScreenState extends ConsumerState<CanvassScreen> {
     }
   }
 
-  Future<void> _closeSession(CanvassSession session) async {
-    final depositedController = TextEditingController(
-      text: formatRupiahInput(session.cashExpected),
-    );
-    final refController = TextEditingController();
-    final confirmed = await showDialog<bool>(
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _showSessionBlockers(List<SyncOutboxEntry> blockers) async {
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Tutup Sesi Canvass'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Kas seharusnya: ${formatMoney(session.cashExpected, currency: 'IDR')}',
-            ),
-            const SizedBox(height: 8),
-            RupiahField(
-              controller: depositedController,
-              label: 'Jumlah Setoran',
-              textFieldKey: const Key('canvassDepositField'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: refController,
-              decoration: const InputDecoration(
-                labelText: 'No. Referensi Setoran (opsional)',
-                border: OutlineInputBorder(),
+        title: const Text('Sesi Belum Dapat Ditutup'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Masih ada ${blockers.length} antrean sesi ini yang belum selesai. '
+                'Sinkronkan ulang atau selesaikan transaksi yang ditolak melalui '
+                'keputusan server (Perlu Review).',
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final entry in blockers)
+                        Padding(
+                          key: Key('sessionBlocker-${entry.opUuid}'),
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            '${entry.opType} • ${entry.status} • ${entry.opUuid}'
+                            '${(entry.lastError ?? '').trim().isEmpty ? '' : '\n${entry.lastError}'}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Tutup Sesi'),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Mengerti'),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    final deposited = parseRupiahInput(depositedController.text);
-    if (deposited == null || deposited < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Jumlah setoran tidak valid.')),
-      );
-      return;
-    }
-    final closeConfirmed = await showConfirmationDialog(
-      context,
-      title: 'Tutup Sesi Canvass?',
-      message: 'Tutup sesi ${session.name} dengan setoran '
-          '${formatMoney(deposited, currency: 'IDR')}?',
-      confirmLabel: 'Tutup Sesi',
-      confirmKey: const Key('confirmCloseCanvassButton'),
-    );
-    if (!closeConfirmed || !mounted) return;
+  }
+
+  Future<void> _closeSession(CanvassSession session) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
+      SyncPushReport? report;
+      try {
+        report = await ref
+            .read(syncControllerProvider.notifier)
+            .syncNow(pull: false);
+      } catch (_) {
+        report = null;
+      }
+      if (!mounted) return;
+      if (report == null) {
+        _showMessage('Status antrean belum dapat dipastikan. Sesi tidak ditutup.');
+        return;
+      }
+      List<SyncOutboxEntry> blockers;
+      try {
+        blockers = await ref
+            .read(canvassRepositoryProvider)
+            .sessionBlockers(session);
+      } catch (_) {
+        if (mounted) {
+          _showMessage(
+            'Status antrean belum dapat dipastikan. Sesi tidak ditutup.',
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      if (blockers.isNotEmpty) {
+        await _showSessionBlockers(blockers);
+        return;
+      }
+      CanvassSession fresh;
+      try {
+        fresh = await ref
+            .read(canvassRepositoryProvider)
+            .sessionDetail(session.name);
+      } catch (_) {
+        if (mounted) {
+          _showMessage(
+            'Data sesi terbaru belum dapat dimuat. Sesi tidak ditutup.',
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      if (!fresh.isOpen) {
+        ref.invalidate(canvassCurrentProvider);
+        ref.invalidate(canvassHistoryProvider);
+        _showMessage('Sesi ${fresh.name} sudah berstatus ${fresh.status}.');
+        return;
+      }
+      final depositedController = TextEditingController(
+        text: formatRupiahInput(fresh.cashExpected),
+      );
+      final refController = TextEditingController();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Tutup Sesi Canvass'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Kas seharusnya: ${formatMoney(fresh.cashExpected, currency: 'IDR')}',
+              ),
+              const SizedBox(height: 8),
+              RupiahField(
+                controller: depositedController,
+                label: 'Jumlah Setoran',
+                textFieldKey: const Key('canvassDepositField'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: refController,
+                decoration: const InputDecoration(
+                  labelText: 'No. Referensi Setoran (opsional)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Tutup Sesi'),
+            ),
+          ],
+        ),
+      );
+      final depositText = depositedController.text;
+      final refText = refController.text.trim();
+      depositedController.dispose();
+      refController.dispose();
+      if (confirmed != true || !mounted) return;
+      final deposited = parseRupiahInput(depositText);
+      if (deposited == null || deposited < 0) {
+        _showMessage('Jumlah setoran tidak valid.');
+        return;
+      }
+      final closeConfirmed = await showConfirmationDialog(
+        context,
+        title: 'Tutup Sesi Canvass?',
+        message: 'Tutup sesi ${fresh.name} dengan setoran '
+            '${formatMoney(deposited, currency: 'IDR')}?',
+        confirmLabel: 'Tutup Sesi',
+        confirmKey: const Key('confirmCloseCanvassButton'),
+      );
+      if (!closeConfirmed || !mounted) return;
       final deposits = deposited > 0
           ? [
               CanvassDeposit(
                 depositDate: DateTime.now(),
                 modeOfPayment: 'Cash',
                 amount: deposited,
-                referenceNo: refController.text.trim().isEmpty
-                    ? null
-                    : refController.text.trim(),
+                referenceNo: refText.isEmpty ? null : refText,
               ),
             ]
           : const <CanvassDeposit>[];
       final result = await ref.read(canvassRepositoryProvider).closeSession(
-            name: session.name,
+            name: fresh.name,
             depositedAmount: deposited,
             deposits: deposits,
           );
@@ -172,26 +281,20 @@ class _CanvassScreenState extends ConsumerState<CanvassScreen> {
         ref.invalidate(canvassHistoryProvider);
         ref.invalidate(canvassSessionDetailProvider);
         ref.invalidate(canvassVehicleStockProvider);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Sesi ditutup. Selisih kas: '
-              '${formatMoney(result.session?.varianceAmount ?? 0, currency: 'IDR')}',
-            ),
-          ),
+        _showMessage(
+          'Sesi ditutup. Selisih kas: '
+          '${formatMoney(result.session?.varianceAmount ?? 0, currency: 'IDR')}',
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.message ?? 'Gagal menutup sesi.')),
-        );
+        _showMessage(result.message ?? 'Gagal menutup sesi.');
       }
     } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-      }
+      if (mounted) _showMessage(e.message);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        _showMessage(
+          'Status antrean belum dapat dipastikan. Sesi tidak ditutup.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
