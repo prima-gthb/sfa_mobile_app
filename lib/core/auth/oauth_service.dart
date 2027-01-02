@@ -36,9 +36,19 @@ class OAuthTokens {
 }
 
 class OAuthException implements Exception {
-  const OAuthException(this.message, {this.code});
+  const OAuthException(
+    this.message, {
+    this.code,
+    this.statusCode,
+    this.isNetwork = false,
+  });
   final String message;
   final String? code;
+  final int? statusCode;
+  final bool isNetwork;
+
+  bool get isTokenRejection =>
+      code != null || statusCode == 400 || statusCode == 401;
 
   @override
   String toString() => message;
@@ -243,17 +253,27 @@ class OAuthService {
         if (decoded is Map) map = Map<String, dynamic>.from(decoded);
       } catch (_) {}
     }
+    final status = error.response?.statusCode;
     if (map != null) {
       final code = asString(map['error']);
       final desc = asString(map['error_description']);
       if (code != null || desc != null) {
-        return OAuthException(desc ?? 'Otorisasi gagal: $code', code: code);
+        return OAuthException(
+          desc ?? 'Otorisasi gagal: $code',
+          code: code,
+          statusCode: status,
+        );
       }
       final message = asString(map['message']);
       if (message != null && message.isNotEmpty) {
-        return OAuthException(message);
+        return OAuthException(message, statusCode: status);
       }
     }
-    return OAuthException(ApiException.fromDio(error).message);
+    final apiError = ApiException.fromDio(error);
+    return OAuthException(
+      apiError.message,
+      statusCode: apiError.statusCode,
+      isNetwork: apiError.isNetwork,
+    );
   }
 }

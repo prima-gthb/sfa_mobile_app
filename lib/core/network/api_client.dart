@@ -84,36 +84,38 @@ class ApiClient {
         onError: (error, handler) async {
           final request = error.requestOptions;
           final alreadyRetried = request.extra['sfa_retried'] == true;
-          if (error.response?.statusCode == 401 &&
-              !alreadyRetried &&
-              tokenRefresher != null) {
-            final refreshed = await tokenRefresher!();
-            if (refreshed) {
-              try {
-                final headers = Map<String, dynamic>.from(request.headers)
-                  ..remove('Authorization');
-                final response = await _dio.request<dynamic>(
-                  request.path,
-                  data: request.data,
-                  queryParameters: request.queryParameters,
-                  options: Options(
-                    method: request.method,
-                    headers: headers,
-                    contentType: request.contentType,
-                    responseType: request.responseType,
-                    extra: {...request.extra, 'sfa_retried': true},
-                  ),
-                );
-                return handler.resolve(response);
-              } catch (_) {
-                // lanjut ke handler error di bawah
-              }
-            }
+          if (error.response?.statusCode != 401 || alreadyRetried) {
+            handler.next(error);
+            return;
           }
-          if (error.response?.statusCode == 401) {
+          final usedToken = _bearerToken(_authorizationValue(request.headers));
+          final currentToken = await _readToken();
+          if (currentToken != null &&
+              currentToken.isNotEmpty &&
+              currentToken != usedToken) {
+            await _retryRequest(request, handler, originalError: error);
+            return;
+          }
+          final refresher = tokenRefresher;
+          if (refresher == null) {
             onUnauthorized?.call();
+            handler.next(error);
+            return;
           }
-          handler.next(error);
+          bool refreshed;
+          try {
+            refreshed = await refresher();
+          } catch (_) {
+            // Gagal refresh karena jaringan/server tidak boleh memaksa logout.
+            handler.next(error);
+            return;
+          }
+          if (!refreshed) {
+            onUnauthorized?.call();
+            handler.next(error);
+            return;
+          }
+          await _retryRequest(request, handler, originalError: error);
         },
       ),
     );
@@ -124,6 +126,61 @@ class ApiClient {
   final void Function()? onUnauthorized;
   final Future<Map<String, String>> Function()? headersReader;
   final Dio _dio;
+
+  Future<String?> _readToken() async {
+    try {
+      return await tokenReader();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  dynamic _authorizationValue(Map<String, dynamic> headers) {
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == 'authorization') return entry.value;
+    }
+    return null;
+  }
+
+  String? _bearerToken(dynamic header) {
+    if (header is! String) return null;
+    final value = header.trim();
+    if (value.toLowerCase().startsWith('bearer ')) {
+      return value.substring(7).trim();
+    }
+    return value.isEmpty ? null : value;
+  }
+
+  Future<void> _retryRequest(
+    RequestOptions request,
+    ErrorInterceptorHandler handler, {
+    required DioException originalError,
+  }) async {
+    try {
+      final headers = Map<String, dynamic>.from(request.headers)
+        ..removeWhere((key, _) => key.toLowerCase() == 'authorization');
+      final response = await _dio.request<dynamic>(
+        request.path,
+        data: request.data,
+        queryParameters: request.queryParameters,
+        options: Options(
+          method: request.method,
+          headers: headers,
+          contentType: request.contentType,
+          responseType: request.responseType,
+          extra: {...request.extra, 'sfa_retried': true},
+        ),
+      );
+      handler.resolve(response);
+      return;
+    } catch (_) {
+      // lanjut ke handler error di bawah
+    }
+    if (originalError.response?.statusCode == 401) {
+      onUnauthorized?.call();
+    }
+    handler.next(originalError);
+  }
 
   Future<bool> ping() async {
     try {

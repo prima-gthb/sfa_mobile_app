@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa_mobile/core/auth/oauth_service.dart';
 import 'package:sfa_mobile/core/network/api_client.dart';
 import 'package:sfa_mobile/core/network/api_exception.dart';
 import 'package:sfa_mobile/core/network/sfa_api.dart';
@@ -280,4 +281,66 @@ void main() {
       throwsA(isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.network)),
     );
   });
+
+  test('401 memakai token lama yang sudah diperbarui diulang tanpa refresh', () async {
+    var currentToken = 'old-token';
+    var callCount = 0;
+    final adapter = _FakeAdapter((options) async {
+      callCount += 1;
+      if (callCount == 1) {
+        currentToken = 'new-token';
+        return _jsonBody({'exc_type': 'AuthenticationError'}, status: 401);
+      }
+      return _jsonBody({'status': 'success', 'data': {'ok': true}});
+    });
+    var refreshCalls = 0;
+    final dio = Dio()..httpClientAdapter = adapter;
+    final client = ApiClient(
+      serverUrl: 'https://erp.example.com',
+      tokenReader: () async => currentToken,
+      tokenRefresher: () async {
+        refreshCalls += 1;
+        return true;
+      },
+      onUnauthorized: () => fail('onUnauthorized tidak boleh dipanggil'),
+      dio: dio,
+    );
+
+    final result = await client.getData('auth.me');
+
+    expect(result, {'ok': true});
+    expect(refreshCalls, 0);
+    expect(adapter.requests, hasLength(2));
+    expect(adapter.requests.first.headers['Authorization'], 'Bearer old-token');
+    expect(adapter.requests.last.headers['Authorization'], 'Bearer new-token');
+  });
+
+  test('kegagalan jaringan saat refresh tidak memicu logout', () async {
+    final adapter = _FakeAdapter(
+      (options) async =>
+          _jsonBody({'exc_type': 'AuthenticationError'}, status: 401),
+    );
+    var unauthorizedCalls = 0;
+    final client = _client(
+      adapter,
+      token: 'token',
+      refresher: () async {
+        throw const OAuthException(
+          'Tidak dapat terhubung ke server.',
+          isNetwork: true,
+        );
+      },
+      onUnauthorized: () => unauthorizedCalls += 1,
+    );
+
+    await expectLater(
+      client.getData('auth.me'),
+      throwsA(
+        isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.unauthorized),
+      ),
+    );
+    expect(unauthorizedCalls, 0);
+    expect(adapter.requests, hasLength(1));
+  });
+
 }

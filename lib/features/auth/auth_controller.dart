@@ -55,6 +55,7 @@ final authControllerProvider = NotifierProvider<AuthController, AuthState>(
 class AuthController extends Notifier<AuthState> {
   PkcePair? _pendingPkce;
   String? _pendingServerUrl;
+  Future<bool>? _refreshInFlight;
 
   @override
   AuthState build() => AuthState(
@@ -106,12 +107,26 @@ class AuthController extends Notifier<AuthState> {
       await _loadProfile();
     } catch (e) {
       if (e is ApiException && e.isUnauthorized) {
-        final refreshed = await refreshTokens();
+        bool refreshed = false;
+        String? refreshError;
+        try {
+          refreshed = await refreshTokens();
+        } catch (refreshException) {
+          refreshError = _errorMessage(refreshException);
+        }
         if (refreshed) {
           try {
             await _loadProfile();
             return;
           } catch (_) {}
+        } else if (refreshError != null) {
+          state = AuthState(
+            status: AuthStatus.loggedOut,
+            serverUrl: serverUrl,
+            tokens: tokens,
+            error: refreshError,
+          );
+          return;
         }
       }
       await _clearSession(serverUrl: serverUrl);
@@ -233,7 +248,18 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<bool> refreshTokens() async {
+  Future<bool> refreshTokens() {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) return inFlight;
+    final future = _refreshTokensOnce();
+    _refreshInFlight = future;
+    future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) _refreshInFlight = null;
+    }).ignore();
+    return future;
+  }
+
+  Future<bool> _refreshTokensOnce() async {
     final refreshToken =
         state.tokens?.refreshToken ??
         await ref.read(sessionStoreProvider).read(AppConfig.keyRefreshToken);
@@ -260,8 +286,12 @@ class AuthController extends Notifier<AuthState> {
         busy: state.busy,
       );
       return true;
-    } catch (_) {
-      return false;
+    } on OAuthException catch (e) {
+      if (e.isTokenRejection) return false;
+      rethrow;
+    } on ApiException catch (e) {
+      if (e.isUnauthorized) return false;
+      rethrow;
     }
   }
 
