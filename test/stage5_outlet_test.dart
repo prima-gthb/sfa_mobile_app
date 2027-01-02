@@ -34,6 +34,7 @@ class _PullApi extends SfaApi {
   Future<SyncPullData> syncPull({
     String? customerCursor,
     String? itemCursor,
+    bool? includeExtras,
   }) async => pullData;
 }
 

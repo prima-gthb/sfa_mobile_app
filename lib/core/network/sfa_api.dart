@@ -317,6 +317,7 @@ class SfaApi {
   Future<SyncPullData> syncPull({
     String? customerCursor,
     String? itemCursor,
+    bool? includeExtras,
   }) async => SyncPullData.fromJson(
     _map(
       await client.getData(
@@ -324,6 +325,7 @@ class SfaApi {
         query: {
           'customer_cursor': customerCursor,
           'item_cursor': itemCursor,
+          if (includeExtras != null) 'include_extras': includeExtras ? 1 : 0,
         },
       ),
     ),

@@ -22,6 +22,7 @@ const pullItemCursorKey = 'sync_pull_item_cursor';
 const maxPushOperationsPerBatch = 100;
 const outboxBatchLimitRequeueKey = 'outbox_batch_limit_requeue_v1';
 const stockStageKey = 'sync_stock_stage';
+const catalogReplaceDoneKey = 'catalog_replace_done';
 
 class SyncPushReport {
   const SyncPushReport({
@@ -87,12 +88,26 @@ class SyncRepository {
     final owner = _requireOwner();
     final fullCatalogRefresh =
         await _db.getKv(catalogFullRefreshPendingKey, owner: owner) == '1';
+    var catalogReplaced =
+        await _db.getKv(catalogReplaceDoneKey, owner: owner) == '1';
+    if (!fullCatalogRefresh && catalogReplaced) {
+      await _db.setKv(catalogReplaceDoneKey, '', owner: owner);
+      catalogReplaced = false;
+    }
     var customerCursor = _normalizeCursor(
       await _db.getKv(pullCustomerCursorKey, owner: owner),
     );
     var itemCursor = _normalizeCursor(
       await _db.getKv(pullItemCursorKey, owner: owner),
     );
+    if (fullCatalogRefresh &&
+        !catalogReplaced &&
+        (customerCursor != null || itemCursor != null)) {
+      customerCursor = null;
+      itemCursor = null;
+      await _db.setKv(pullCustomerCursorKey, '', owner: owner);
+      await _db.setKv(pullItemCursorKey, '', owner: owner);
+    }
     var firstPage = customerCursor == null && itemCursor == null;
     if (firstPage) {
       await _db.setKv(stockStageKey, '', owner: owner);
@@ -101,15 +116,19 @@ class SyncRepository {
         ? <String, StockSnapshotRow>{}
         : await _loadStagedStock(owner);
     SyncPullData? latest;
+    SyncPullData? extrasPage;
     final disabledCodes = <String>{};
     final inactiveOutlets = <String>{};
 
     while (true) {
+      final requestExtras = extrasPage == null;
       final data = await _api.syncPull(
         customerCursor: customerCursor,
         itemCursor: itemCursor,
+        includeExtras: requestExtras,
       );
       latest = data;
+      if (requestExtras) extrasPage = data;
       final syncedAt = data.syncedAt ?? DateTime.now();
       final pageDisabled = <String>{
         for (final item in data.items)
@@ -118,19 +137,24 @@ class SyncRepository {
       };
       disabledCodes.addAll(pageDisabled);
       inactiveOutlets.addAll(data.inactiveCustomers);
+      final replaceCatalog = fullCatalogRefresh && firstPage;
       await _db.cacheCatalogItems(
         data.items,
         owner: owner,
         syncedAt: syncedAt,
-        replace: fullCatalogRefresh && firstPage,
+        replace: replaceCatalog,
       );
+      if (replaceCatalog) {
+        catalogReplaced = true;
+        await _db.setKv(catalogReplaceDoneKey, '1', owner: owner);
+      }
       if (pageDisabled.isNotEmpty) {
         await _db.removeInactiveItems(pageDisabled, owner: owner);
       }
       if (data.customers.isNotEmpty) {
         await _db.cacheOutlets(data.customers, owner: owner);
       }
-      if (firstPage) {
+      if (requestExtras) {
         await _cachePullExtras(data, owner: owner, syncedAt: syncedAt);
       }
       for (final row in data.stockSnapshot) {
@@ -173,8 +197,9 @@ class SyncRepository {
       await _db.removeInactiveOutlets(inactiveOutlets, owner: owner);
       await _markOutboxWithInactiveOutlets(owner, inactiveOutlets);
     }
-    if (fullCatalogRefresh) {
+    if (fullCatalogRefresh && catalogReplaced) {
       await _db.setKv(catalogFullRefreshPendingKey, '0', owner: owner);
+      await _db.setKv(catalogReplaceDoneKey, '', owner: owner);
     }
     await _db.setKv(pullCustomerCursorKey, '', owner: owner);
     await _db.setKv(pullItemCursorKey, '', owner: owner);
@@ -184,7 +209,31 @@ class SyncRepository {
       (data.syncedAt ?? DateTime.now()).toIso8601String(),
       owner: owner,
     );
-    return data;
+    final extras = extrasPage;
+    return SyncPullData(
+      serverTime: data.serverTime,
+      stockSyncedAt: data.stockSyncedAt,
+      customers: data.customers,
+      items: data.items,
+      warehouses: extras.warehouses.isNotEmpty
+          ? extras.warehouses
+          : data.warehouses,
+      stockSnapshot: stagedStock.values.toList(),
+      pricingRules: extras.pricingRules.isNotEmpty
+          ? extras.pricingRules
+          : data.pricingRules,
+      salesOrders: extras.salesOrders.isNotEmpty
+          ? extras.salesOrders
+          : data.salesOrders,
+      salesPerson: data.salesPerson ?? extras.salesPerson,
+      employeeName: data.employeeName ?? extras.employeeName,
+      inactiveItemCodes: disabledCodes.toList(),
+      hasMoreCustomers: data.hasMoreCustomers,
+      hasMoreItems: data.hasMoreItems,
+      nextCustomerCursor: data.nextCustomerCursor,
+      nextItemCursor: data.nextItemCursor,
+      inactiveCustomers: inactiveOutlets.toList(),
+    );
   }
 
   String? _normalizeCursor(String? value) {

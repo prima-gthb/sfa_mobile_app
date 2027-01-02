@@ -30,6 +30,7 @@ class _FakeSfaApi extends SfaApi {
   SyncPullData Function(String? customerCursor, String? itemCursor)?
   pullPageHandler;
   final List<(String?, String?)> pullCalls = [];
+  final List<bool?> pullIncludeExtras = [];
   SyncPushResult Function(List<Map<String, dynamic>> operations)? pushHandler;
   ApiException? pushError;
   List<Map<String, dynamic>>? lastPushOperations;
@@ -47,8 +48,10 @@ class _FakeSfaApi extends SfaApi {
   Future<SyncPullData> syncPull({
     String? customerCursor,
     String? itemCursor,
+    bool? includeExtras,
   }) async {
     pullCalls.add((customerCursor, itemCursor));
+    pullIncludeExtras.add(includeExtras);
     if (pullError != null) throw pullError!;
     final handler = pullPageHandler;
     if (handler != null) return handler(customerCursor, itemCursor);
@@ -1150,5 +1153,240 @@ void main() {
     expect(stock.any((e) => e.itemCode == 'ITEM-1199'), isTrue);
     expect(stock.any((e) => e.itemCode == 'OLD-STOCK'), isFalse);
     expect(await db.getKv(stockStageKey, owner: testOwner), '');
+  });
+
+  test('pull dengan cursor tersimpan tetap mengambil data pelengkap', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheCatalogItems(
+      const [CatalogItem(itemCode: 'ITEM-OFF', itemName: 'Item Nonaktif')],
+      owner: testOwner,
+    );
+    await db.cacheWarehouses(
+      const [WarehouseInfo(name: 'WH-OLD', warehouseName: 'Gudang Lama')],
+      owner: testOwner,
+    );
+    await db.setKv(pullCustomerCursorKey, '2', owner: testOwner);
+    await db.setKv(pullItemCursorKey, '3', owner: testOwner);
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      final includeExtras = api.pullIncludeExtras.last == true;
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        warehouses: includeExtras
+            ? const [
+                WarehouseInfo(name: 'WH-RESUME', warehouseName: 'Gudang Baru'),
+              ]
+            : const [],
+        pricingRules: includeExtras
+            ? const [PromoRuleInfo(name: 'PROMO-RESUME', title: 'Promo')]
+            : const [],
+        salesOrders: includeExtras
+            ? const [
+                SalesOrder(
+                  name: 'SAL-RESUME',
+                  customer: 'CUST-1',
+                  grandTotal: 10000,
+                ),
+              ]
+            : const [],
+        inactiveItemCodes: includeExtras ? const ['ITEM-OFF'] : const [],
+      );
+    };
+
+    final pulled = await syncRepo.pullMasters();
+
+    expect(api.pullCalls, [('2', '3')]);
+    expect(api.pullIncludeExtras, [true]);
+    expect(pulled.warehouses.single.name, 'WH-RESUME');
+    expect(pulled.pricingRules.single.name, 'PROMO-RESUME');
+    expect(
+      (await db.getCachedWarehouses(owner: testOwner)).map((e) => e.name),
+      ['WH-RESUME'],
+    );
+    expect(
+      (await db.getCachedOrders(owner: testOwner)).map((e) => e.name),
+      ['SAL-RESUME'],
+    );
+    expect(await db.getCachedCatalogItems(owner: testOwner), isEmpty);
+  });
+
+  test('pull terputus di halaman 2 lalu lanjutkan mengambil data pelengkap', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    var failSecondPage = true;
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      final includeExtras = api.pullIncludeExtras.last == true;
+      if (customerCursor == '2' && failSecondPage) {
+        throw const ApiException(
+          message: 'Tidak dapat terhubung ke server.',
+          kind: ApiErrorKind.network,
+        );
+      }
+      if (customerCursor == null) {
+        return SyncPullData(
+          serverTime: DateTime(2027, 1, 1),
+          stockSyncedAt: DateTime(2027, 1, 1),
+          customers: const [
+            Outlet(name: 'CUST-1', customerName: 'Outlet 1'),
+            Outlet(name: 'CUST-2', customerName: 'Outlet 2'),
+          ],
+          stockSnapshot: const [
+            StockSnapshotRow(
+              itemCode: 'ITEM-1',
+              warehouse: 'WH-A',
+              actualQty: 5,
+              availableQty: 5,
+              projectedQty: 5,
+            ),
+          ],
+          warehouses: includeExtras
+              ? const [
+                  WarehouseInfo(name: 'WH-A', warehouseName: 'Gudang A'),
+                ]
+              : const [],
+          pricingRules: includeExtras
+              ? const [PromoRuleInfo(name: 'PROMO-1', title: 'Promo')]
+              : const [],
+          salesOrders: includeExtras
+              ? const [
+                  SalesOrder(
+                    name: 'SAL-1',
+                    customer: 'CUST-1',
+                    grandTotal: 20000,
+                  ),
+                ]
+              : const [],
+          inactiveItemCodes: includeExtras ? const ['ITEM-OFF'] : const [],
+          hasMoreCustomers: true,
+          nextCustomerCursor: '2',
+        );
+      }
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        stockSyncedAt: DateTime(2027, 1, 1),
+        customers: const [Outlet(name: 'CUST-3', customerName: 'Outlet 3')],
+        stockSnapshot: const [
+          StockSnapshotRow(
+            itemCode: 'ITEM-2',
+            warehouse: 'WH-A',
+            actualQty: 7,
+            availableQty: 7,
+            projectedQty: 7,
+          ),
+        ],
+        warehouses: includeExtras
+            ? const [WarehouseInfo(name: 'WH-A', warehouseName: 'Gudang A')]
+            : const [],
+        pricingRules: includeExtras
+            ? const [PromoRuleInfo(name: 'PROMO-1', title: 'Promo')]
+            : const [],
+        salesOrders: includeExtras
+            ? const [
+                SalesOrder(
+                  name: 'SAL-1',
+                  customer: 'CUST-1',
+                  grandTotal: 20000,
+                ),
+              ]
+            : const [],
+        inactiveItemCodes: includeExtras ? const ['ITEM-OFF'] : const [],
+        hasMoreCustomers: false,
+        nextCustomerCursor: '3',
+      );
+    };
+
+    await expectLater(syncRepo.pullMasters(), throwsA(isA<ApiException>()));
+    expect(api.pullIncludeExtras, [true, false]);
+    expect(await db.getKv(pullCustomerCursorKey, owner: testOwner), '2');
+    failSecondPage = false;
+    api.pullIncludeExtras.clear();
+
+    final pulled = await syncRepo.pullMasters();
+
+    expect(api.pullIncludeExtras, [true]);
+    expect(api.pullCalls.last, ('2', null));
+    expect(pulled.warehouses.single.name, 'WH-A');
+    expect(pulled.pricingRules.single.name, 'PROMO-1');
+    expect(pulled.inactiveItemCodes, ['ITEM-OFF']);
+    expect(
+      (await db.getCachedWarehouses(owner: testOwner)).map((e) => e.name),
+      ['WH-A'],
+    );
+    expect(
+      (await db.getCachedOrders(owner: testOwner)).map((e) => e.name),
+      ['SAL-1'],
+    );
+    expect(await db.getCachedStockSnapshots(owner: testOwner), hasLength(2));
+    expect(
+      (await db.getCachedOutlets(owner: testOwner)).map((e) => e.name).toSet(),
+      {'CUST-1', 'CUST-2', 'CUST-3'},
+    );
+  });
+
+  test('refresh katalog penuh mengulang dari halaman pertama bila belum diganti', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheCatalogItems(
+      const [CatalogItem(itemCode: 'OLD', itemName: 'Item Lama')],
+      owner: testOwner,
+    );
+    await db.setKv(catalogFullRefreshPendingKey, '1', owner: testOwner);
+    await db.setKv(pullCustomerCursorKey, '9', owner: testOwner);
+    await db.setKv(pullItemCursorKey, '9', owner: testOwner);
+    final newItems = [
+      for (var i = 1; i <= 3; i++)
+        CatalogItem(itemCode: 'NEW-$i', itemName: 'Item Baru $i'),
+    ];
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      final offset = int.tryParse(itemCursor ?? '') ?? 0;
+      final page = newItems.skip(offset).take(2).toList();
+      final next = offset + page.length;
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        items: page,
+        hasMoreItems: next < newItems.length,
+        nextItemCursor: page.isEmpty ? null : '$next',
+      );
+    };
+
+    await syncRepo.pullMasters();
+
+    expect(api.pullCalls.first, (null, null));
+    expect(api.pullIncludeExtras.first, isTrue);
+    expect(api.pullCalls, [(null, null), (null, '2')]);
+    final cached = await db.getCachedCatalogItems(owner: testOwner);
+    expect(cached.map((e) => e.itemCode).toList()..sort(), ['NEW-1', 'NEW-2', 'NEW-3']);
+    expect(await db.getKv(catalogFullRefreshPendingKey, owner: testOwner), '0');
+    expect(await db.getKv(catalogReplaceDoneKey, owner: testOwner), '');
+  });
+
+  test('refresh katalog penuh tidak ditandai selesai saat pull gagal', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheCatalogItems(
+      const [CatalogItem(itemCode: 'OLD', itemName: 'Item Lama')],
+      owner: testOwner,
+    );
+    await db.setKv(catalogFullRefreshPendingKey, '1', owner: testOwner);
+    api.pullError = const ApiException(
+      message: 'Tidak dapat terhubung ke server.',
+      kind: ApiErrorKind.network,
+    );
+
+    await expectLater(syncRepo.pullMasters(), throwsA(isA<ApiException>()));
+
+    expect(
+      (await db.getCachedCatalogItems(owner: testOwner)).single.itemCode,
+      'OLD',
+    );
+    expect(await db.getKv(catalogFullRefreshPendingKey, owner: testOwner), '1');
   });
 }
