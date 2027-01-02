@@ -1545,4 +1545,302 @@ void main() {
     );
     expect(await db.getKv(outletSyncCycleKey, owner: testOwner), '');
   });
+
+  test('SyncPullData memetakan keputusan antrean dari server', () {
+    final data = SyncPullData.fromJson({
+      'queue_decisions': [
+        {
+          'action_uuid': 'act-1',
+          'transaction_type': 'payment_entry_draft',
+          'transaction_uuid': 'pay-1',
+          'decision': 'Sudah Dicatat',
+          'decision_reference': 'ACC-PAY-0001',
+          'decision_reason': 'Sudah dicatat manual',
+          'reason': 'Sesi canvass sudah ditutup.',
+          'decided_by': 'manager@example.test',
+          'decided_at': '2027-01-02 10:00:00',
+        },
+      ],
+    });
+    final decision = data.queueDecisions.single;
+    expect(decision.actionUuid, 'act-1');
+    expect(decision.transactionType, 'payment_entry_draft');
+    expect(decision.transactionUuid, 'pay-1');
+    expect(decision.decision, 'Sudah Dicatat');
+    expect(decision.reference, 'ACC-PAY-0001');
+    expect(decision.reason, 'Sudah dicatat manual');
+    expect(decision.rejectionReason, 'Sesi canvass sudah ditutup.');
+    expect(decision.decidedBy, 'manager@example.test');
+    expect(decision.decidedAt, isNotNull);
+  });
+
+  test('keputusan server mengarsipkan entri tanpa menghapus dan tanpa keputusan tetap aktif', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await syncRepo.enqueue(
+      opType: 'payment_entry_draft',
+      opUuid: 'pay-dec',
+      payload: {
+        'uuid': 'pay-dec',
+        'customer': 'CUST-1',
+        'session': 'CS-1',
+        'amount': 10000,
+      },
+    );
+    await db.updateOutboxEntry(
+      'pay-dec',
+      owner: testOwner,
+      status: const Value('failed'),
+      attempts: const Value(5),
+      lastError: const Value('Sesi canvass sudah ditutup.'),
+    );
+    await syncRepo.enqueue(
+      opType: 'canvass_invoice',
+      opUuid: 'inv-open',
+      payload: {
+        'uuid': 'inv-open',
+        'customer': 'CUST-1',
+        'session': 'CS-1',
+        'items': const [],
+      },
+    );
+    await db.updateOutboxEntry(
+      'inv-open',
+      owner: testOwner,
+      status: const Value('review'),
+      lastError: const Value('Sesi canvass sudah ditutup.'),
+    );
+    api.pullPageHandler = (customerCursor, itemCursor) => SyncPullData(
+      queueDecisions: const [
+        QueueDecision(
+          actionUuid: 'act-pay',
+          transactionType: 'payment_entry_draft',
+          transactionUuid: 'pay-dec',
+          decision: 'Sudah Dicatat',
+          reference: 'ACC-PAY-9',
+          reason: 'Sudah dicatat manual',
+          decidedBy: 'manager@example.test',
+        ),
+      ],
+    );
+
+    await syncRepo.pullMasters();
+
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    expect(entries, hasLength(2));
+    final byUuid = {for (final e in entries) e.opUuid: e};
+    final archived = byUuid['pay-dec']!;
+    expect(archived.status, 'archived');
+    expect(archived.payloadJson, contains('CS-1'));
+    expect(archived.lastError, contains('Sudah Dicatat'));
+    expect(archived.lastError, contains('ACC-PAY-9'));
+    expect(archived.lastError, contains('Sudah dicatat manual'));
+    expect(archived.serverName, 'ACC-PAY-9');
+    expect(byUuid['inv-open']!.status, 'review');
+    expect(await db.activeOutboxCount(testOwner), 1);
+
+    api.pushHandler = (ops) => SyncPushResult(
+      total: ops.length,
+      success: ops.length,
+      results: [
+        for (final op in ops)
+          SyncOperationResult(
+            opUuid: op['op_uuid'] as String,
+            type: op['type'] as String,
+            status: 'success',
+            data: const {'name': 'OK'},
+          ),
+      ],
+    );
+    final push = await syncRepo.pushOutbox();
+    expect(push.entriesProcessed, 0);
+    expect(api.lastPushOperations, isNull);
+    expect(await db.getOutboxEntries(owner: testOwner), hasLength(2));
+  });
+
+  test('keputusan ditolak mengarsipkan semua jenis transaksi terlindungi', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    const types = [
+      'payment_entry_draft',
+      'canvass_invoice',
+      'canvass_return',
+      'canvass_payment',
+      'visit_checkin',
+      'visit_checkout',
+      'attendance_checkin',
+      'attendance_checkout',
+    ];
+    for (var i = 0; i < types.length; i++) {
+      final type = types[i];
+      final uuid = 'tx-$type';
+      await syncRepo.enqueue(
+        opType: type,
+        opUuid: uuid,
+        payload: {'uuid': uuid, 'customer': 'CUST-1'},
+      );
+      await db.updateOutboxEntry(
+        uuid,
+        owner: testOwner,
+        status: Value(i.isEven ? 'review' : 'failed'),
+        lastError: const Value('Ditolak server'),
+      );
+    }
+    api.pullPageHandler = (customerCursor, itemCursor) => SyncPullData(
+      queueDecisions: [
+        for (final type in types)
+          QueueDecision(
+            actionUuid: 'act-$type',
+            transactionType: type,
+            transactionUuid: 'tx-$type',
+            decision: 'Ditolak',
+            reference: 'REF-$type',
+            reason: 'Ditolak server',
+          ),
+      ],
+    );
+
+    await syncRepo.pullMasters();
+
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    expect(entries, hasLength(types.length));
+    for (final entry in entries) {
+      expect(entry.status, 'archived', reason: entry.opType);
+      expect(entry.lastError, contains('Diarsipkan (Ditolak)'));
+      expect(entry.lastError, contains('REF-${entry.opType}'));
+      expect(entry.payloadJson, contains(entry.opUuid));
+    }
+    expect(await db.activeOutboxCount(testOwner), 0);
+  });
+
+  test('entri yang bergantung pada entri diarsipkan ditandai review tanpa dihapus', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await syncRepo.enqueue(
+      opType: 'visit_checkin',
+      opUuid: 'visit-a',
+      payload: {'uuid': 'visit-a', 'customer': 'CUST-A'},
+    );
+    await db.updateOutboxEntry(
+      'visit-a',
+      owner: testOwner,
+      status: const Value('review'),
+      lastError: const Value('Ditolak server'),
+    );
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-a',
+      payload: {
+        'uuid': 'order-a',
+        'customer': 'CUST-A',
+        'store_visit': 'visit-a',
+        'items': const [],
+      },
+    );
+    await syncRepo.enqueue(
+      opType: 'visit_checkout',
+      opUuid: 'checkout-a',
+      payload: {
+        'uuid': 'visit-a',
+        'latitude': -5.14,
+        'longitude': 119.43,
+      },
+    );
+    api.pullPageHandler = (customerCursor, itemCursor) => SyncPullData(
+      queueDecisions: const [
+        QueueDecision(
+          actionUuid: 'act-visit',
+          transactionType: 'visit_checkin',
+          transactionUuid: 'visit-a',
+          decision: 'Ditolak',
+          reference: 'REF-V',
+          reason: 'Kunjungan ditolak server',
+        ),
+      ],
+    );
+
+    await syncRepo.pullMasters();
+
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    expect(entries, hasLength(3));
+    final byUuid = {for (final e in entries) e.opUuid: e};
+    expect(byUuid['visit-a']!.status, 'archived');
+    for (final uuid in const ['order-a', 'checkout-a']) {
+      final entry = byUuid[uuid]!;
+      expect(entry.status, 'review', reason: uuid);
+      expect(entry.lastError, contains('Entri terkait diarsipkan'));
+      expect(entry.lastError, contains('REF-V'));
+      expect(entry.lastError, contains('Perlu ditinjau'));
+      expect(entry.payloadJson, contains(uuid == 'order-a' ? 'order-a' : 'visit-a'));
+    }
+    expect(await db.activeOutboxCount(testOwner), 2);
+  });
+
+  test('keputusan ditunda saat pull terputus lalu diarsipkan setelah resume', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await syncRepo.enqueue(
+      opType: 'canvass_invoice',
+      opUuid: 'inv-pull-fail',
+      payload: {'uuid': 'inv-pull-fail', 'customer': 'CUST-1'},
+    );
+    await db.updateOutboxEntry(
+      'inv-pull-fail',
+      owner: testOwner,
+      status: const Value('review'),
+      lastError: const Value('Ditolak server'),
+    );
+    var failSecondPage = true;
+    const decision = QueueDecision(
+      actionUuid: 'act-inv',
+      transactionType: 'canvass_invoice',
+      transactionUuid: 'inv-pull-fail',
+      decision: 'Ditolak',
+      reference: 'REF-INV',
+      reason: 'Ditolak server',
+    );
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      final includeExtras = api.pullIncludeExtras.last == true;
+      if (customerCursor == null) {
+        return SyncPullData(
+          hasMoreCustomers: true,
+          nextCustomerCursor: '1',
+          queueDecisions: includeExtras ? const [decision] : const [],
+        );
+      }
+      if (failSecondPage) {
+        throw const ApiException(
+          message: 'Tidak dapat terhubung ke server.',
+          kind: ApiErrorKind.network,
+        );
+      }
+      return SyncPullData(
+        queueDecisions: includeExtras ? const [decision] : const [],
+      );
+    };
+
+    await expectLater(syncRepo.pullMasters(), throwsA(isA<ApiException>()));
+    expect(
+      (await db.getOutboxEntries(owner: testOwner)).single.status,
+      'review',
+    );
+
+    failSecondPage = false;
+    api.pullIncludeExtras.clear();
+    await syncRepo.pullMasters();
+
+    expect(api.pullIncludeExtras.first, isTrue);
+    final entry = (await db.getOutboxEntries(owner: testOwner)).single;
+    expect(entry.status, 'archived');
+    expect(entry.lastError, contains('REF-INV'));
+    expect(await db.activeOutboxCount(testOwner), 0);
+  });
 }

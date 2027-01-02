@@ -56,7 +56,7 @@ class _SubmissionTab extends ConsumerWidget {
               entry.opType == (kind == SubmissionKind.outletRequest
                   ? 'outlet_request'
                   : 'geo_tag') &&
-              entry.status != 'synced',
+              entry.status != 'synced' && entry.status != 'archived',
         )
         .map(_localItem)
         .toList();

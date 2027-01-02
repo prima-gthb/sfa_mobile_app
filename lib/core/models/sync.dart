@@ -21,6 +21,7 @@ class SyncPullData {
     this.nextCustomerCursor,
     this.nextItemCursor,
     this.inactiveCustomers = const [],
+    this.queueDecisions = const [],
   });
 
   final DateTime? serverTime;
@@ -39,6 +40,7 @@ class SyncPullData {
   final String? nextCustomerCursor;
   final String? nextItemCursor;
   final List<String> inactiveCustomers;
+  final List<QueueDecision> queueDecisions;
 
   bool get hasMore => hasMoreCustomers || hasMoreItems;
 
@@ -83,6 +85,9 @@ class SyncPullData {
       inactiveCustomers: asList(json['inactive_customers'])
           .map((e) => e.toString().trim())
           .where((e) => e.isNotEmpty)
+          .toList(),
+      queueDecisions: asList(json['queue_decisions'])
+          .map((e) => QueueDecision.fromJson(asMap(e)))
           .toList(),
     );
   }
@@ -165,4 +170,40 @@ class SyncPushResult {
       serverTime: asDateTime(json['server_time']),
     );
   }
+}
+
+class QueueDecision {
+  const QueueDecision({
+    required this.actionUuid,
+    required this.transactionType,
+    required this.transactionUuid,
+    required this.decision,
+    this.reference,
+    this.reason,
+    this.rejectionReason,
+    this.decidedBy,
+    this.decidedAt,
+  });
+
+  final String actionUuid;
+  final String transactionType;
+  final String transactionUuid;
+  final String decision;
+  final String? reference;
+  final String? reason;
+  final String? rejectionReason;
+  final String? decidedBy;
+  final DateTime? decidedAt;
+
+  factory QueueDecision.fromJson(Map<String, dynamic> json) => QueueDecision(
+    actionUuid: asString(json['action_uuid']) ?? '',
+    transactionType: asString(json['transaction_type']) ?? '',
+    transactionUuid: asString(json['transaction_uuid']) ?? '',
+    decision: asString(json['decision']) ?? '',
+    reference: asString(json['decision_reference']),
+    reason: asString(json['decision_reason']),
+    rejectionReason: asString(json['reason']),
+    decidedBy: asString(json['decided_by']),
+    decidedAt: asDateTime(json['decided_at']),
+  );
 }

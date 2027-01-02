@@ -180,7 +180,9 @@ class OrdersScreen extends ConsumerWidget {
             error: (error, _) => const SizedBox.shrink(),
             data: (entries) {
               final pending = entries
-                  .where((e) => e.status != 'synced')
+                  .where(
+                    (e) => e.status != 'synced' && e.status != 'archived',
+                  )
                   .toList();
               if (pending.isEmpty) return const SizedBox.shrink();
               return Column(
@@ -552,6 +554,7 @@ class _OutboxTile extends ConsumerWidget {
 
   Widget? _printAction(BuildContext context) {
     if (entry.status == 'synced' ||
+        entry.status == 'archived' ||
         !offlinePrintableOutboxOpTypes.contains(entry.opType)) {
       return null;
     }

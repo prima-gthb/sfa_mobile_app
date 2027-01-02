@@ -225,6 +225,10 @@ class SyncRepository {
     }
     await _db.setKv(pullCustomerCursorKey, '', owner: owner);
     await _db.setKv(pullItemCursorKey, '', owner: owner);
+    final decisions = extrasPage.queueDecisions;
+    if (decisions.isNotEmpty) {
+      await _applyQueueDecisions(owner, decisions);
+    }
     await _markOfflineOrdersWithDisabledItems(owner, disabledCodes);
     await _db.setKv(
       'sync_masters_at',
@@ -255,6 +259,7 @@ class SyncRepository {
       nextCustomerCursor: data.nextCustomerCursor,
       nextItemCursor: data.nextItemCursor,
       inactiveCustomers: inactiveOutlets.toList(),
+      queueDecisions: extras.queueDecisions,
     );
   }
 
@@ -334,6 +339,143 @@ class SyncRepository {
       }
       return false;
     }).toList();
+  }
+
+  Future<void> _applyQueueDecisions(
+    OwnerScope owner,
+    List<QueueDecision> decisions,
+  ) async {
+    for (final decision in decisions) {
+      final decisionLabel = decision.decision.trim();
+      final normalized = decisionLabel.toLowerCase();
+      if (normalized != 'ditolak' && normalized != 'sudah dicatat') continue;
+      if (decision.transactionUuid.trim().isEmpty) continue;
+      final entries = await _db.getOutboxEntries(
+        owner: owner,
+        statuses: activeOutboxStatuses,
+      );
+      for (final entry in entries) {
+        if (entry.opType == queueActionOpType) continue;
+        if (!_entryMatchesDecision(entry, decision)) continue;
+        final reference = (decision.reference ?? '').trim();
+        final reason = (decision.reason ?? '').trim();
+        final note =
+            'Diarsipkan ($decisionLabel): '
+            '${reference.isEmpty ? '-' : reference} - '
+            '${reason.isEmpty ? '-' : reason}';
+        final existingServer = entry.serverName?.trim() ?? '';
+        await _db.updateOutboxEntry(
+          entry.opUuid,
+          owner: owner,
+          status: const Value('archived'),
+          lastError: Value(note),
+          nextAttemptAt: const Value(null),
+          serverName: Value(
+            existingServer.isNotEmpty
+                ? existingServer
+                : (reference.isEmpty ? null : reference),
+          ),
+        );
+        await _markDependentsForReview(owner, entry, decision);
+      }
+    }
+  }
+
+  String? _canonicalReviewOpType(String? raw) {
+    const aliases = {
+      'canvass.invoice': 'canvass_invoice',
+      'canvass.return': 'canvass_return',
+      'canvass.create_return': 'canvass_return',
+      'canvass.payment': 'canvass_payment',
+      'payment_draft': 'payment_entry_draft',
+      'billing_payment_draft': 'payment_entry_draft',
+      'visit.checkin': 'visit_checkin',
+      'visit.checkout': 'visit_checkout',
+      'attendance.checkin': 'attendance_checkin',
+      'attendance.checkout': 'attendance_checkout',
+    };
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    return aliases[trimmed] ?? trimmed;
+  }
+
+  bool _entryMatchesDecision(SyncOutboxEntry entry, QueueDecision decision) {
+    final decisionType = _canonicalReviewOpType(decision.transactionType);
+    final entryType = _canonicalReviewOpType(entry.opType);
+    if (decisionType != null && decisionType.isNotEmpty && entryType != decisionType) {
+      return false;
+    }
+    final target = decision.transactionUuid.trim();
+    if (target.isEmpty) return false;
+    if (entry.opUuid == target) return true;
+    final payload = _decodePayload(entry.payloadJson);
+    return payload['uuid']?.toString().trim() == target;
+  }
+
+  Set<String> _entryIdentifiers(SyncOutboxEntry entry) {
+    final identifiers = <String>{entry.opUuid};
+    final serverName = entry.serverName?.trim() ?? '';
+    if (serverName.isNotEmpty) identifiers.add(serverName);
+    final payload = _decodePayload(entry.payloadJson);
+    for (final key in const ['uuid', 'name']) {
+      final value = payload[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) identifiers.add(value);
+    }
+    return identifiers;
+  }
+
+  Future<void> _markDependentsForReview(
+    OwnerScope owner,
+    SyncOutboxEntry archivedEntry,
+    QueueDecision decision,
+  ) async {
+    final archivedIds = _entryIdentifiers(archivedEntry);
+    final archivedKey = _isVisitRelated(archivedEntry)
+        ? _visitKey(archivedEntry)
+        : null;
+    final all = await _db.getOutboxEntries(owner: owner);
+    final reference = (decision.reference ?? '').trim();
+    final message =
+        'Entri terkait diarsipkan (${decision.decision.trim()}: '
+        '${reference.isEmpty ? '-' : reference}). Perlu ditinjau.';
+    for (final other in all) {
+      if (other.opUuid == archivedEntry.opUuid) continue;
+      if (!activeOutboxStatuses.contains(other.status)) continue;
+      if (other.opType == queueActionOpType) continue;
+      var dependent = false;
+      if (archivedKey != null && _isVisitRelated(other)) {
+        final key = _visitKey(other);
+        if (key != null && (key == archivedKey || archivedIds.contains(key))) {
+          dependent = true;
+        }
+      }
+      if (!dependent) {
+        final payload = _decodePayload(other.payloadJson);
+        for (final refKey in const [
+          'store_visit',
+          'visit',
+          'return_against',
+          'sales_invoice',
+          'payment_entry',
+        ]) {
+          final value = payload[refKey]?.toString().trim();
+          if (value != null &&
+              value.isNotEmpty &&
+              archivedIds.contains(value)) {
+            dependent = true;
+            break;
+          }
+        }
+      }
+      if (!dependent) continue;
+      await _db.updateOutboxEntry(
+        other.opUuid,
+        owner: owner,
+        status: const Value('review'),
+        lastError: Value(message),
+        nextAttemptAt: const Value(null),
+      );
+    }
   }
 
   Future<void> _markOutboxWithInactiveOutlets(
@@ -597,6 +739,7 @@ class SyncRepository {
 
     for (final entry in all) {
       if (!allowLocations && _isLocationPoint(entry)) continue;
+      if (entry.status == 'archived') continue;
       final visitRelated = _isVisitRelated(entry);
       final key = visitRelated ? _visitKey(entry) : null;
       if (key != null && !seenVisitKeys.contains(key)) {
