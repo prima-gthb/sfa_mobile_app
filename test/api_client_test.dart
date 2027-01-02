@@ -35,6 +35,7 @@ class _StreamingAdapter implements HttpClientAdapter {
   handler;
   final List<RequestOptions> requests = [];
   final List<int> bodySizes = [];
+  final List<List<int>> bodies = [];
 
   @override
   Future<ResponseBody> fetch(
@@ -43,14 +44,15 @@ class _StreamingAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
-    var size = 0;
+    final body = <int>[];
     if (requestStream != null) {
       await for (final chunk in requestStream) {
-        size += chunk.length;
+        body.addAll(chunk);
       }
     }
-    bodySizes.add(size);
-    return handler(options, size);
+    bodySizes.add(body.length);
+    bodies.add(body);
+    return handler(options, body.length);
   }
 
   @override
@@ -438,5 +440,43 @@ void main() {
       isFalse,
     );
     expect(adapter.bodySizes.every((size) => size > 0), isTrue);
+    for (final body in adapter.bodies) {
+      final text = utf8.decode(body, allowMalformed: true);
+      expect(
+        RegExp(r'name="is_private"\r\n\r\n1\r\n').hasMatch(text),
+        isTrue,
+        reason: 'setiap percobaan unggah harus mengirim is_private=1',
+      );
+    }
+  });
+
+  test('uploadFile mengirim multipart file privat secara default', () async {
+    final adapter = _StreamingAdapter(
+      (options, bodyBytes) async => _jsonBody({
+        'message': {'file_url': '/private/files/selfie.jpg'},
+      }),
+    );
+    final client = ApiClient(
+      serverUrl: 'https://erp.example.com',
+      tokenReader: () async => 'token',
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+    final url = await client.uploadFile(
+      Uint8List.fromList([9, 8, 7, 6]),
+      filename: 'selfie.jpg',
+    );
+
+    expect(url, '/private/files/selfie.jpg');
+    final text = utf8.decode(adapter.bodies.single, allowMalformed: true);
+    expect(
+      RegExp(r'name="is_private"\r\n\r\n1\r\n').hasMatch(text),
+      isTrue,
+    );
+    expect(text, contains('filename="selfie.jpg"'));
+    expect(
+      adapter.requests.single.uri.path,
+      '/api/method/upload_file',
+    );
   });
 }
