@@ -42,6 +42,20 @@ class _PushBatchOutcome {
   final bool apiFailure;
 }
 
+class _OutboxHold {
+  const _OutboxHold(this.entry, this.message);
+
+  final SyncOutboxEntry entry;
+  final String message;
+}
+
+class _OutboxPlan {
+  const _OutboxPlan({required this.batch, required this.holds});
+
+  final List<SyncOutboxEntry> batch;
+  final List<_OutboxHold> holds;
+}
+
 class SyncRepository {
   SyncRepository(this._api, this._db, this._owner);
 
@@ -197,60 +211,15 @@ class SyncRepository {
 
     while (true) {
       final now = DateTime.now();
-      final due = await _db.getDueOutboxEntries(now, owner: owner);
-      if (due.isEmpty) break;
       final all = await _db.getOutboxEntries(owner: owner);
-      final indexByUuid = <String, int>{
-        for (var i = 0; i < all.length; i++) all[i].opUuid: i,
-      };
-
-      int? blockerIndex;
-      SyncOutboxEntry? blocker;
-      for (var i = 0; i < all.length; i++) {
-        final candidate = all[i];
-        if (candidate.status == 'synced') continue;
-        if (!_isVisitRelated(candidate)) continue;
-        final scheduledLater =
-            candidate.status == 'pending' &&
-            candidate.nextAttemptAt != null &&
-            candidate.nextAttemptAt!.isAfter(now);
-        if (candidate.status == 'failed' ||
-            candidate.status == 'conflict' ||
-            candidate.status == 'review' ||
-            scheduledLater) {
-          blockerIndex = i;
-          blocker = candidate;
-          break;
-        }
-      }
-
-      final blockedAt = blockerIndex;
-      if (blockedAt != null && blocker != null) {
-        final firstIndex = indexByUuid[due.first.opUuid] ?? 0;
-        if (firstIndex > blockedAt) {
-          await _holdEntries(
-            owner,
-            due.where((e) => (indexByUuid[e.opUuid] ?? 0) > blockedAt),
-            _heldMessage(blocker, null),
-          );
-          break;
-        }
-      }
-
-      final usableDue = blockedAt == null
-          ? due
-          : due
-                .where(
-                  (e) => (indexByUuid[e.opUuid] ?? 0) <= blockedAt,
-                )
-                .toList();
-      if (usableDue.isEmpty) break;
-      final head = usableDue.first;
-      final batch = _nextBatch(head, usableDue, indexByUuid, blockedAt);
-      if (batch.isEmpty) break;
+      if (all.isEmpty) break;
+      final plan = _planOutbox(all, now);
+      await _applyHolds(owner, plan.holds);
+      if (plan.batch.isEmpty) break;
+      final head = plan.batch.first;
 
       final outcome = await _pushBatch(
-        batch,
+        plan.batch,
         owner: owner,
         maxRetries: maxRetries,
         syncUuid: syncUuid,
@@ -269,62 +238,30 @@ class SyncRepository {
       }
       if (outcome.apiFailure) break;
 
-      final resultMap = <String, SyncOperationResult>{
-        for (final row in outcome.result?.results ?? const <SyncOperationResult>[])
-          row.opUuid: row,
-      };
-
       if (head.opType == 'visit_checkin') {
+        final resultMap = <String, SyncOperationResult>{
+          for (final row
+              in outcome.result?.results ?? const <SyncOperationResult>[])
+            row.opUuid: row,
+        };
         final headResult = resultMap[head.opUuid];
-        final ok = headResult != null && headResult.isSuccess;
-        if (!ok) {
-          final remaining = due
-              .where((e) => e.opUuid != head.opUuid)
-              .toList();
-          await _holdEntries(
+        if (headResult != null && headResult.isSuccess) {
+          final mapping = await _buildVisitMapping(
             owner,
-            remaining,
-            _heldMessage(
-              head,
-              headResult,
-              fallback: 'Kunjungan belum berhasil check-in.',
-            ),
+            plan.batch,
+            outcome.result,
           );
-          break;
-        }
-        final mapping = await _buildVisitMapping(owner, batch, outcome.result);
-        if (mapping.isNotEmpty) {
-          await _remapVisitReferences(owner, mapping);
-        }
-        continue;
-      }
-
-      if (batch.any(_isVisitRelated)) {
-        SyncOutboxEntry? failedEntry;
-        SyncOperationResult? failedResult;
-        for (final entry in batch) {
-          final row = resultMap[entry.opUuid];
-          if (row == null || !row.isSuccess) {
-            failedEntry = entry;
-            failedResult = row;
-            break;
+          if (mapping.isNotEmpty) {
+            await _remapVisitReferences(owner, mapping);
           }
-        }
-        if (failedEntry != null) {
-          final batchIds = batch.map((e) => e.opUuid).toSet();
-          final remaining = due
-              .where((e) => !batchIds.contains(e.opUuid))
-              .toList();
-          await _holdEntries(
+        } else if (_isActiveVisitRejection(headResult)) {
+          await _markVisitWaiting(
             owner,
-            remaining,
-            _heldMessage(
-              failedEntry,
-              failedResult,
-              fallback: 'Kunjungan gagal sinkron.',
-            ),
+            head,
+            (headResult?.message ?? '').trim().isEmpty
+                ? 'Menunggu kunjungan sebelumnya ditutup.'
+                : headResult!.message!,
           );
-          break;
         }
       }
     }
@@ -364,39 +301,183 @@ class SyncRepository {
     );
   }
 
-  List<SyncOutboxEntry> _nextBatch(
-    SyncOutboxEntry head,
-    List<SyncOutboxEntry> due,
-    Map<String, int> indexByUuid,
-    int? blockerIndex,
-  ) {
-    final usable = due
-        .where(
-          (e) =>
-              blockerIndex == null || (indexByUuid[e.opUuid] ?? 0) <= blockerIndex,
-        )
-        .toList();
-    if (head.opType == 'visit_checkin') return [head];
-    if (_isVisitRelated(head)) {
-      final key = _visitKey(head);
-      final batch = <SyncOutboxEntry>[];
-      for (final entry in usable) {
-        if (entry.opUuid == head.opUuid) {
-          batch.add(entry);
-          continue;
-        }
-        if (entry.opType == 'visit_checkin') break;
-        if (_visitKey(entry) != key) break;
-        batch.add(entry);
-      }
-      return batch.isEmpty ? [head] : batch;
-    }
+  _OutboxPlan _planOutbox(List<SyncOutboxEntry> all, DateTime now) {
     final batch = <SyncOutboxEntry>[];
-    for (final entry in usable) {
-      if (_isVisitRelated(entry)) break;
+    final selected = <String>{};
+    final holds = <_OutboxHold>[];
+    final rootBlocker = <String, SyncOutboxEntry>{};
+    final syncedCheckin = <String, SyncOutboxEntry>{};
+    final syncedCheckoutKeys = <String>{};
+    final unresolvedByKey = <String, SyncOutboxEntry>{};
+    final unresolvedCheckinByKey = <String, SyncOutboxEntry>{};
+    final seenVisitKeys = <String>[];
+    SyncOutboxEntry? pendingAttendanceCheckin;
+    String? batchKind;
+    String? batchVisitKey;
+    var batchClosed = false;
+
+    for (final entry in all) {
+      final visitRelated = _isVisitRelated(entry);
+      final key = visitRelated ? _visitKey(entry) : null;
+      if (key != null && !seenVisitKeys.contains(key)) {
+        seenVisitKeys.add(key);
+      }
+      if (entry.status == 'synced') {
+        if (key != null) {
+          final serverName = entry.serverName?.trim() ?? '';
+          if (entry.opType == 'visit_checkin') {
+            syncedCheckin[key] = entry;
+            if (serverName.isNotEmpty) {
+              syncedCheckin[serverName] = entry;
+              if (!seenVisitKeys.contains(serverName)) {
+                seenVisitKeys.add(serverName);
+              }
+            }
+          }
+          if (entry.opType == 'visit_checkout') {
+            syncedCheckoutKeys.add(key);
+            if (serverName.isNotEmpty) syncedCheckoutKeys.add(serverName);
+          }
+        }
+        continue;
+      }
+      if (entry.opType == 'attendance_checkin') {
+        pendingAttendanceCheckin = entry;
+      }
+      if (entry.opType == 'visit_checkin' && key != null) {
+        unresolvedCheckinByKey[key] = entry;
+      }
+      final isPending = entry.status == 'pending';
+      final scheduledLater =
+          isPending &&
+          entry.nextAttemptAt != null &&
+          entry.nextAttemptAt!.isAfter(now);
+      final isDue = isPending && !scheduledLater;
+
+      SyncOutboxEntry? blocker;
+      String? fallback;
+      if (visitRelated && key != null) {
+        final previous = unresolvedByKey[key];
+        if (previous != null && !selected.contains(previous.opUuid)) {
+          blocker = rootBlocker[previous.opUuid] ?? previous;
+          fallback = 'Menunggu operasi kunjungan sebelumnya.';
+        } else if (entry.opType == 'visit_checkin') {
+          for (final otherKey in seenVisitKeys) {
+            if (otherKey == key) continue;
+            final other = _blockingVisitEntry(
+              checkin: syncedCheckin[otherKey],
+              checkoutSynced: syncedCheckoutKeys.contains(otherKey),
+              unresolved: unresolvedByKey[otherKey],
+              pendingCheckin: unresolvedCheckinByKey[otherKey],
+              selected: selected,
+            );
+            if (other != null) {
+              blocker = rootBlocker[other.opUuid] ?? other;
+              fallback = 'Kunjungan sebelumnya masih terbuka di server.';
+              break;
+            }
+          }
+        }
+      } else if (entry.opType == 'attendance_checkout' &&
+          pendingAttendanceCheckin != null &&
+          !selected.contains(pendingAttendanceCheckin.opUuid)) {
+        blocker =
+            rootBlocker[pendingAttendanceCheckin.opUuid] ??
+            pendingAttendanceCheckin;
+        fallback = 'Absensi masuk belum berhasil sinkron.';
+      }
+
+      if (!isDue || blocker != null) {
+        if (key != null) unresolvedByKey[key] = entry;
+        if (isDue && blocker != null) {
+          final root = rootBlocker[blocker.opUuid] ?? blocker;
+          rootBlocker[entry.opUuid] = root;
+          holds.add(_OutboxHold(entry, _messageForBlocker(root, fallback)));
+        }
+        continue;
+      }
+
+      bool canJoinBatch;
+      if (batchKind == null) {
+        canJoinBatch = true;
+      } else if (batchClosed) {
+        canJoinBatch = false;
+      } else if (batchKind == 'visit') {
+        canJoinBatch =
+            visitRelated &&
+            entry.opType != 'visit_checkin' &&
+            key != null &&
+            key == batchVisitKey;
+      } else if (batchKind == 'plain') {
+        canJoinBatch = !visitRelated;
+      } else {
+        canJoinBatch = false;
+      }
+      if (!canJoinBatch) break;
+
       batch.add(entry);
+      selected.add(entry.opUuid);
+      if (batchKind == null) {
+        if (entry.opType == 'visit_checkin') {
+          batchKind = 'checkin';
+          batchClosed = true;
+        } else if (visitRelated) {
+          batchKind = 'visit';
+          batchVisitKey = key;
+        } else {
+          batchKind = 'plain';
+        }
+      }
+      if (key != null) unresolvedByKey[key] = entry;
     }
-    return batch.isEmpty ? [head] : batch;
+    return _OutboxPlan(batch: batch, holds: holds);
+  }
+
+  SyncOutboxEntry? _blockingVisitEntry({
+    required SyncOutboxEntry? checkin,
+    required bool checkoutSynced,
+    required SyncOutboxEntry? unresolved,
+    required SyncOutboxEntry? pendingCheckin,
+    required Set<String> selected,
+  }) {
+    if (checkin != null && !checkoutSynced) {
+      if (unresolved == null || selected.contains(unresolved.opUuid)) {
+        return null;
+      }
+      return unresolved;
+    }
+    if (checkin == null &&
+        pendingCheckin != null &&
+        pendingCheckin.status == 'pending' &&
+        !selected.contains(pendingCheckin.opUuid)) {
+      return pendingCheckin;
+    }
+    return null;
+  }
+
+  bool _isActiveVisitRejection(SyncOperationResult? result) {
+    if (result == null || result.isSuccess) return false;
+    final message = (result.message ?? '').toLowerCase();
+    return message.contains('masih ada kunjungan berstatus') ||
+        message.contains('masih ada kunjungan checked in') ||
+        result.errorCode == 'active_visit_exists';
+  }
+
+  Future<void> _markVisitWaiting(
+    OwnerScope owner,
+    SyncOutboxEntry entry,
+    String message,
+  ) async {
+    final exponent = math.min(entry.attempts, 5);
+    final delayMinutes = math.min(30, 1 << exponent);
+    await _db.updateOutboxEntry(
+      entry.opUuid,
+      owner: owner,
+      status: const Value('pending'),
+      attempts: Value(entry.attempts),
+      lastError: Value(message),
+      nextAttemptAt: Value(DateTime.now().add(Duration(minutes: delayMinutes))),
+    );
   }
 
   bool _isVisitRelated(SyncOutboxEntry entry) {
@@ -432,32 +513,31 @@ class SyncRepository {
     return null;
   }
 
-  String _heldMessage(
-    SyncOutboxEntry blocker,
-    SyncOperationResult? result, {
-    String? fallback,
-  }) {
-    final reason = (result?.message ??
-            blocker.lastError ??
-            fallback ??
-            'menunggu diproses ulang.')
-        .trim();
+  String _messageForBlocker(SyncOutboxEntry blocker, String? fallback) {
+    final existing = (blocker.lastError ?? '').trim();
+    if (existing.startsWith('Ditahan:')) return existing;
     final label = blocker.serverName ?? blocker.opUuid;
-    return 'Ditahan: ${blocker.opType} $label belum berhasil sinkron. $reason';
+    final head = 'Ditahan: ${blocker.opType} $label belum berhasil sinkron.';
+    if (existing.isEmpty) {
+      return '$head ${fallback ?? 'menunggu diproses ulang.'}';
+    }
+    if (fallback != null &&
+        fallback.isNotEmpty &&
+        !existing.contains(fallback)) {
+      return '$head $fallback $existing';
+    }
+    return '$head $existing';
   }
 
-  Future<void> _holdEntries(
-    OwnerScope owner,
-    Iterable<SyncOutboxEntry> entries,
-    String message,
-  ) async {
-    for (final entry in entries) {
+  Future<void> _applyHolds(OwnerScope owner, List<_OutboxHold> holds) async {
+    for (final hold in holds) {
+      final entry = hold.entry;
       if (entry.status != 'pending') continue;
-      if (entry.lastError == message) continue;
+      if (entry.lastError == hold.message) continue;
       await _db.updateOutboxEntry(
         entry.opUuid,
         owner: owner,
-        lastError: Value(message),
+        lastError: Value(hold.message),
       );
     }
   }

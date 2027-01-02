@@ -262,6 +262,396 @@ void main() {
     );
   });
 
+  test('kunjungan gagal tidak menahan transaksi lain di antrean', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeApi();
+    final repo = SyncRepository(api, db, testOwner);
+    await _enqueueVisit(repo, uuid: 'visit-gagal');
+    await repo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-lain',
+      payload: {'uuid': 'order-lain', 'customer': 'CUST-2', 'items': const []},
+    );
+    await repo.enqueue(
+      opType: 'attendance_checkin',
+      opUuid: 'absen-masuk',
+      payload: {'uuid': 'absen-masuk', 'device_time': '2027-01-01T08:00:00Z'},
+    );
+    await repo.enqueue(
+      opType: 'attendance_checkout',
+      opUuid: 'absen-pulang',
+      payload: {'uuid': 'absen-pulang', 'device_time': '2027-01-01T17:00:00Z'},
+    );
+    api.pushHandler = (ops) {
+      final results = <SyncOperationResult>[];
+      for (final op in ops) {
+        final uuid = op['op_uuid'] as String;
+        final type = op['type'] as String;
+        if (type == 'visit_checkin') {
+          results.add(
+            SyncOperationResult(
+              opUuid: uuid,
+              type: type,
+              status: 'failed',
+              message: 'Foto check-in tidak valid.',
+            ),
+          );
+          continue;
+        }
+        results.add(
+          SyncOperationResult(
+            opUuid: uuid,
+            type: type,
+            status: 'success',
+            data: type.startsWith('visit')
+                ? _visitJson('SV-$uuid', uuid)
+                : {
+                    'order': {
+                      'name': 'SO-$uuid',
+                      'uuid': uuid,
+                      'customer': 'CUST-2',
+                      'status': 'Draft',
+                      'docstatus': 0,
+                      'grand_total': 10000,
+                      'items': const [],
+                    },
+                  },
+          ),
+        );
+      }
+      return SyncPushResult(
+        total: results.length,
+        success: results.where((r) => r.isSuccess).length,
+        failed: results.where((r) => r.isFailed).length,
+        results: results,
+      );
+    };
+
+    final report = await repo.pushOutbox();
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    final byUuid = {for (final e in entries) e.opUuid: e};
+    expect(report.entriesProcessed, 4);
+    expect(byUuid['visit-gagal']!.status, 'pending');
+    expect(byUuid['visit-gagal']!.attempts, 1);
+    expect(byUuid['order-visit-gagal']!.status, 'pending');
+    expect(byUuid['order-visit-gagal']!.lastError, contains('Ditahan:'));
+    expect(byUuid['checkout-visit-gagal']!.status, 'pending');
+    expect(byUuid['checkout-visit-gagal']!.lastError, contains('Ditahan:'));
+    expect(byUuid['order-lain']!.status, 'synced');
+    expect(byUuid['absen-masuk']!.status, 'synced');
+    expect(byUuid['absen-pulang']!.status, 'synced');
+    final flattened = [
+      for (final call in api.pushCalls)
+        for (final op in call) op['op_uuid'] as String,
+    ];
+    expect(
+      flattened.indexOf('absen-masuk'),
+      lessThan(flattened.indexOf('absen-pulang')),
+    );
+  });
+
+  test('konflik order kunjungan hanya menahan entri visit key yang sama', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeApi();
+    final repo = SyncRepository(api, db, testOwner);
+    await repo.enqueue(
+      opType: 'visit_checkin',
+      opUuid: 'visit-konflik',
+      payload: {'uuid': 'visit-konflik', 'customer': 'CUST-1'},
+    );
+    await repo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-visit-konflik',
+      payload: {
+        'uuid': 'order-visit-konflik',
+        'customer': 'CUST-1',
+        'store_visit': 'visit-konflik',
+        'items': const [],
+      },
+    );
+    api.pushHandler = (ops) {
+      final results = <SyncOperationResult>[];
+      for (final op in ops) {
+        final uuid = op['op_uuid'] as String;
+        final type = op['type'] as String;
+        if (type == 'sales_order') {
+          results.add(
+            SyncOperationResult(
+              opUuid: uuid,
+              type: type,
+              status: 'conflict',
+              message: 'Payload berbeda',
+              data: const {},
+            ),
+          );
+        } else {
+          results.add(
+            SyncOperationResult(
+              opUuid: uuid,
+              type: type,
+              status: 'success',
+              data: _visitJson('SV-$uuid', uuid),
+            ),
+          );
+        }
+      }
+      return SyncPushResult(
+        total: results.length,
+        success: results.where((r) => r.isSuccess).length,
+        conflict: results.where((r) => r.isConflict).length,
+        results: results,
+      );
+    };
+    await repo.pushOutbox();
+
+    await repo.enqueue(
+      opType: 'visit_checkout',
+      opUuid: 'checkout-visit-konflik',
+      payload: {
+        'name': 'SV-visit-konflik',
+        'latitude': -5.14,
+        'longitude': 119.43,
+      },
+    );
+    await repo.enqueue(
+      opType: 'payment_entry_draft',
+      opUuid: 'bayar-visit-konflik',
+      payload: {
+        'uuid': 'bayar-visit-konflik',
+        'store_visit': 'SV-visit-konflik',
+        'customer': 'CUST-1',
+        'amount': 20000,
+      },
+    );
+    await repo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-bebas',
+      payload: {'uuid': 'order-bebas', 'customer': 'CUST-3', 'items': const []},
+    );
+    api.pushHandler = _successFor;
+
+    final report = await repo.pushOutbox();
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    final byUuid = {for (final e in entries) e.opUuid: e};
+    expect(report.entriesProcessed, 1);
+    expect(byUuid['order-visit-konflik']!.status, 'conflict');
+    expect(byUuid['checkout-visit-konflik']!.status, 'pending');
+    expect(byUuid['checkout-visit-konflik']!.attempts, 0);
+    expect(byUuid['checkout-visit-konflik']!.lastError, contains('Ditahan:'));
+    expect(byUuid['bayar-visit-konflik']!.status, 'pending');
+    expect(byUuid['bayar-visit-konflik']!.lastError, contains('Ditahan:'));
+    expect(byUuid['order-bebas']!.status, 'synced');
+    expect(
+      api.pushCalls.last.map((op) => op['op_uuid']).toList(),
+      ['order-bebas'],
+    );
+  });
+
+  test(
+    'check-in kunjungan berikutnya menunggu kunjungan sebelumnya yang masih terbuka',
+    () async {
+      final db = AppDatabase.memory();
+      addTearDown(db.close);
+      final api = _FakeApi();
+      final repo = SyncRepository(api, db, testOwner);
+      await repo.enqueue(
+        opType: 'visit_checkin',
+        opUuid: 'visit-a',
+        payload: {'uuid': 'visit-a', 'customer': 'CUST-A'},
+      );
+      await repo.enqueue(
+        opType: 'visit_checkout',
+        opUuid: 'checkout-visit-a',
+        payload: {
+          'uuid': 'visit-a',
+          'latitude': -5.14,
+          'longitude': 119.43,
+        },
+      );
+      await repo.enqueue(
+        opType: 'visit_checkin',
+        opUuid: 'visit-b',
+        payload: {'uuid': 'visit-b', 'customer': 'CUST-B'},
+      );
+      var failCheckout = true;
+      api.pushHandler = (ops) {
+        final results = <SyncOperationResult>[];
+        for (final op in ops) {
+          final uuid = op['op_uuid'] as String;
+          final type = op['type'] as String;
+          if (type == 'visit_checkout' && failCheckout) {
+            results.add(
+              SyncOperationResult(
+                opUuid: uuid,
+                type: type,
+                status: 'failed',
+                message: 'Server sibuk',
+              ),
+            );
+            continue;
+          }
+          results.add(
+            SyncOperationResult(
+              opUuid: uuid,
+              type: type,
+              status: 'success',
+              data: _visitJson(
+                type == 'visit_checkin' ? 'SV-$uuid' : 'SV-visit-a',
+                uuid,
+                status: type == 'visit_checkout' ? 'Completed' : 'Checked In',
+              ),
+            ),
+          );
+        }
+        return SyncPushResult(
+          total: results.length,
+          success: results.where((r) => r.isSuccess).length,
+          failed: results.where((r) => r.isFailed).length,
+          results: results,
+        );
+      };
+
+      final first = await repo.pushOutbox();
+      expect(first.entriesProcessed, 2);
+      expect(
+        api.pushCalls.map((c) => c.single['type']).toList(),
+        ['visit_checkin', 'visit_checkout'],
+      );
+      var entries = await db.getOutboxEntries(owner: testOwner);
+      var byUuid = {for (final e in entries) e.opUuid: e};
+      expect(byUuid['visit-b']!.status, 'pending');
+      expect(byUuid['visit-b']!.attempts, 0);
+      expect(byUuid['visit-b']!.nextAttemptAt, isNull);
+      expect(byUuid['visit-b']!.lastError, contains('Ditahan:'));
+      expect(
+        byUuid['visit-b']!.lastError,
+        contains('masih terbuka di server'),
+      );
+
+      failCheckout = false;
+      await db.updateOutboxEntry(
+        'checkout-visit-a',
+        nextAttemptAt: Value(
+          DateTime.now().subtract(const Duration(seconds: 1)),
+        ),
+        owner: testOwner,
+      );
+      await repo.pushOutbox();
+      entries = await db.getOutboxEntries(owner: testOwner);
+      byUuid = {for (final e in entries) e.opUuid: e};
+      expect(entries.every((e) => e.status == 'synced'), isTrue);
+      expect(byUuid['visit-b']!.attempts, 0);
+    },
+  );
+
+  test(
+    'penolakan kunjungan aktif dari server tidak menambah attempts',
+    () async {
+      final db = AppDatabase.memory();
+      addTearDown(db.close);
+      final api = _FakeApi();
+      final repo = SyncRepository(api, db, testOwner);
+      await repo.enqueue(
+        opType: 'visit_checkin',
+        opUuid: 'visit-tunggu',
+        payload: {'uuid': 'visit-tunggu', 'customer': 'CUST-1'},
+      );
+      api.pushHandler = (ops) => SyncPushResult(
+        total: ops.length,
+        failed: ops.length,
+        results: [
+          for (final op in ops)
+            SyncOperationResult(
+              opUuid: op['op_uuid'] as String,
+              type: op['type'] as String,
+              status: 'failed',
+              message: 'Masih ada kunjungan berstatus Checked In: SV-OLD.',
+            ),
+        ],
+      );
+
+      await repo.pushOutbox(maxRetries: 2);
+      var entry = (await db.getOutboxEntries(owner: testOwner)).single;
+      expect(entry.status, 'pending');
+      expect(entry.attempts, 0);
+      expect(entry.nextAttemptAt, isNotNull);
+
+      await db.updateOutboxEntry(
+        'visit-tunggu',
+        nextAttemptAt: Value(
+          DateTime.now().subtract(const Duration(seconds: 1)),
+        ),
+        owner: testOwner,
+      );
+      await repo.pushOutbox(maxRetries: 2);
+      entry = (await db.getOutboxEntries(owner: testOwner)).single;
+      expect(entry.status, 'pending');
+      expect(entry.attempts, 0);
+    },
+  );
+
+  test('absen pulang menunggu absen masuk dan urutannya terjaga', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeApi();
+    final repo = SyncRepository(api, db, testOwner);
+    await repo.enqueue(
+      opType: 'attendance_checkin',
+      opUuid: 'absen-masuk',
+      payload: {'uuid': 'absen-masuk', 'device_time': '2027-01-01T08:00:00Z'},
+    );
+    var failCheckin = true;
+    api.pushHandler = (ops) => SyncPushResult(
+      total: ops.length,
+      success: failCheckin ? 0 : ops.length,
+      failed: failCheckin ? ops.length : 0,
+      results: [
+        for (final op in ops)
+          SyncOperationResult(
+            opUuid: op['op_uuid'] as String,
+            type: op['type'] as String,
+            status: failCheckin ? 'failed' : 'success',
+            message: failCheckin ? 'Server sibuk' : null,
+            data: const {'name': 'HR-ATT-1', 'log_type': 'IN'},
+          ),
+      ],
+    );
+    await repo.pushOutbox();
+    await repo.enqueue(
+      opType: 'attendance_checkout',
+      opUuid: 'absen-pulang',
+      payload: {'uuid': 'absen-pulang', 'device_time': '2027-01-01T17:00:00Z'},
+    );
+
+    final held = await repo.pushOutbox();
+    expect(held.entriesProcessed, 0);
+    var entries = await db.getOutboxEntries(owner: testOwner);
+    var byUuid = {for (final e in entries) e.opUuid: e};
+    expect(byUuid['absen-pulang']!.status, 'pending');
+    expect(byUuid['absen-pulang']!.attempts, 0);
+    expect(byUuid['absen-pulang']!.lastError, contains('Ditahan:'));
+
+    failCheckin = false;
+    await db.updateOutboxEntry(
+      'absen-masuk',
+      nextAttemptAt: Value(
+        DateTime.now().subtract(const Duration(seconds: 1)),
+      ),
+      owner: testOwner,
+    );
+    await repo.pushOutbox();
+    entries = await db.getOutboxEntries(owner: testOwner);
+    byUuid = {for (final e in entries) e.opUuid: e};
+    expect(byUuid['absen-masuk']!.status, 'synced');
+    expect(byUuid['absen-pulang']!.status, 'synced');
+    expect(
+      api.pushCalls.last.map((op) => op['op_uuid']).toList(),
+      ['absen-masuk', 'absen-pulang'],
+    );
+  });
+
   testWidgets('HomeTab menampilkan kunjungan aktif dan tombol check-out', (
     tester,
   ) async {
