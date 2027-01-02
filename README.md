@@ -184,7 +184,10 @@ Fitur:
   Stock Entry; daftar sesi & gudang mengikuti izin server.
 - **Cetak nota 58 mm** (`core/printer/`): `ReceiptData` menyusun nota penjualan/retur 32 kolom dari
   detail invoice (header perusahaan, no nota, outlet, item qty × harga, total, pembayaran, sisa);
-  `buildEscPosReceipt` menghasilkan bytes ESC/POS paper `mm58`; `BluetoothPrinterService` memakai
+  `buildEscPosReceipt` menghasilkan bytes ESC/POS paper `mm58` (menormalkan tanda kutip melengkung,
+  tanda pisah, dan elipsis ke ASCII; karakter di luar latin1 seperti emoji dan huruf non-Latin
+  diganti `?` hanya pada teks cetak tanpa mengubah `ReceiptData`/data tersimpan);
+  `BluetoothPrinterService` memakai
   `PrintBluetoothThermal` (cek izin Bluetooth, status adapter, daftar perangkat paired, connect,
   tulis bytes, disconnect); layar `/receipt/:name` menampilkan pratinjau monospace dan mencetak ke
   printer terpasang, menyimpan MAC printer terakhir di secure storage (`AppConfig.keyPrinterMac`).
