@@ -1389,4 +1389,160 @@ void main() {
     );
     expect(await db.getKv(catalogFullRefreshPendingKey, owner: testOwner), '1');
   });
+
+  test('pull penuh menghapus outlet basi dari cache dan menandai antrean review', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheOutlets(
+      const [
+        Outlet(name: 'STALE-1', customerName: 'Outlet Basi'),
+        Outlet(name: 'KEEP-1', customerName: 'Outlet Tetap'),
+      ],
+      owner: testOwner,
+    );
+    await db.cacheOutletDetail(
+      const OutletDetail(
+        outlet: Outlet(name: 'STALE-1', customerName: 'Outlet Basi'),
+      ),
+      owner: testOwner,
+    );
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-stale',
+      payload: {'uuid': 'order-stale', 'customer': 'STALE-1', 'items': const []},
+    );
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-keep',
+      payload: {'uuid': 'order-keep', 'customer': 'KEEP-1', 'items': const []},
+    );
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      if (customerCursor == null) {
+        return SyncPullData(
+          serverTime: DateTime(2027, 1, 1),
+          customers: const [
+            Outlet(name: 'KEEP-1', customerName: 'Outlet Tetap'),
+          ],
+          hasMoreCustomers: true,
+          nextCustomerCursor: '1',
+        );
+      }
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        customers: const [
+          Outlet(name: 'KEEP-2', customerName: 'Outlet Tetap 2'),
+        ],
+      );
+    };
+
+    await syncRepo.pullMasters();
+
+    final cached = await db.getCachedOutlets(owner: testOwner);
+    expect(cached.map((e) => e.name).toSet(), {'KEEP-1', 'KEEP-2'});
+    expect(await db.getCachedOutletDetail('STALE-1', owner: testOwner), isNull);
+    final entries = await db.getOutboxEntries(owner: testOwner);
+    expect(entries, hasLength(2));
+    final byUuid = {for (final e in entries) e.opUuid: e};
+    expect(byUuid['order-stale']!.status, 'review');
+    expect(byUuid['order-stale']!.lastError, contains('STALE-1'));
+    expect(byUuid['order-stale']!.payloadJson, contains('STALE-1'));
+    expect(byUuid['order-keep']!.status, 'pending');
+    expect(await db.getKv(outletSyncCycleKey, owner: testOwner), '');
+  });
+
+  test('pull gagal tidak menghapus outlet basi dan resume memakai id siklus sama', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheOutlets(
+      const [
+        Outlet(name: 'STALE-1', customerName: 'Outlet Basi'),
+        Outlet(name: 'KEEP-1', customerName: 'Outlet Tetap'),
+      ],
+      owner: testOwner,
+    );
+    await syncRepo.enqueue(
+      opType: 'sales_order',
+      opUuid: 'order-stale',
+      payload: {'uuid': 'order-stale', 'customer': 'STALE-1', 'items': const []},
+    );
+    var failSecondPage = true;
+    api.pullPageHandler = (customerCursor, itemCursor) {
+      if (customerCursor == null) {
+        return SyncPullData(
+          serverTime: DateTime(2027, 1, 1),
+          customers: const [
+            Outlet(name: 'KEEP-1', customerName: 'Outlet Tetap'),
+          ],
+          hasMoreCustomers: true,
+          nextCustomerCursor: '1',
+        );
+      }
+      if (failSecondPage) {
+        throw const ApiException(
+          message: 'Tidak dapat terhubung ke server.',
+          kind: ApiErrorKind.network,
+        );
+      }
+      return SyncPullData(
+        serverTime: DateTime(2027, 1, 1),
+        customers: const [
+          Outlet(name: 'KEEP-2', customerName: 'Outlet Tetap 2'),
+        ],
+      );
+    };
+
+    await expectLater(syncRepo.pullMasters(), throwsA(isA<ApiException>()));
+    expect(
+      (await db.getCachedOutlets(owner: testOwner)).map((e) => e.name).toSet(),
+      {'STALE-1', 'KEEP-1'},
+    );
+    expect(await db.getKv(outletSyncCycleKey, owner: testOwner), isNotEmpty);
+    expect((await db.getOutboxEntries(owner: testOwner)).single.status, 'pending');
+
+    failSecondPage = false;
+    api.pullCalls.clear();
+    await syncRepo.pullMasters();
+
+    expect(api.pullCalls.first, ('1', null));
+    expect(
+      (await db.getCachedOutlets(owner: testOwner)).map((e) => e.name).toSet(),
+      {'KEEP-1', 'KEEP-2'},
+    );
+    final entry = (await db.getOutboxEntries(owner: testOwner)).single;
+    expect(entry.status, 'review');
+    expect(entry.lastError, contains('STALE-1'));
+    expect(await db.getKv(outletSyncCycleKey, owner: testOwner), '');
+  });
+
+  test('pull dengan cursor lama tanpa id siklus tidak menghapus outlet cache', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final api = _FakeSfaApi();
+    final syncRepo = SyncRepository(api, db, testOwner);
+    await db.cacheOutlets(
+      const [
+        Outlet(name: 'STALE-1', customerName: 'Outlet Basi'),
+        Outlet(name: 'KEEP-1', customerName: 'Outlet Tetap'),
+      ],
+      owner: testOwner,
+    );
+    await db.setKv(pullCustomerCursorKey, '2', owner: testOwner);
+    await db.setKv(pullItemCursorKey, '3', owner: testOwner);
+    api.pullPageHandler = (customerCursor, itemCursor) => SyncPullData(
+      serverTime: DateTime(2027, 1, 1),
+      customers: const [Outlet(name: 'KEEP-2', customerName: 'Outlet Baru')],
+    );
+
+    await syncRepo.pullMasters();
+
+    expect(
+      (await db.getCachedOutlets(owner: testOwner)).map((e) => e.name).toSet(),
+      {'STALE-1', 'KEEP-1', 'KEEP-2'},
+    );
+    expect(await db.getKv(outletSyncCycleKey, owner: testOwner), '');
+  });
 }

@@ -34,6 +34,7 @@ class CachedOutlets extends Table {
   TextColumn get image => text().nullable()();
   TextColumn get defaultPriceList => text().nullable()();
   TextColumn get paymentTerms => text().nullable()();
+  TextColumn get syncCycleId => text().nullable()();
   DateTimeColumn get syncedAt => dateTime()();
 
   @override
@@ -220,7 +221,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -234,6 +235,11 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 4) {
         await _upgradeToOwnerScope(m);
+      }
+      if (from < 6) {
+        if (!await _hasColumn('cached_outlets', 'sync_cycle_id')) {
+          await m.addColumn(cachedOutlets, cachedOutlets.syncCycleId);
+        }
       }
       if (from < 3) {
         await into(kvEntries).insertOnConflictUpdate(
@@ -459,6 +465,7 @@ class AppDatabase extends _$AppDatabase {
   Future<void> cacheOutlets(
     List<Outlet> outlets, {
     required OwnerScope owner,
+    String? syncCycleId,
   }) async {
     final now = DateTime.now();
     await batch((batch) {
@@ -481,6 +488,7 @@ class AppDatabase extends _$AppDatabase {
                 image: Value(o.image),
                 defaultPriceList: Value(o.defaultPriceList),
                 paymentTerms: Value(o.paymentTerms),
+                syncCycleId: Value(syncCycleId),
                 syncedAt: now,
               ),
             )
@@ -705,6 +713,45 @@ class AppDatabase extends _$AppDatabase {
               t.itemCode.isIn(codes),
         ))
         .go();
+  }
+
+  Future<List<String>> removeOutletsNotInCycle(
+    String syncCycleId, {
+    required OwnerScope owner,
+  }) async {
+    final cycle = syncCycleId.trim();
+    if (cycle.isEmpty) return const [];
+    final staleRows =
+        await (select(cachedOutlets)..where(
+              (t) =>
+                  t.ownerServer.equals(owner.server) &
+                  t.ownerUser.equals(owner.user) &
+                  (t.syncCycleId.isNull() |
+                      t.syncCycleId.equals(cycle).not()),
+            ))
+            .get();
+    final names = staleRows
+        .map((row) => row.name)
+        .where((name) => name.isNotEmpty)
+        .toList();
+    if (names.isEmpty) return const [];
+    await transaction(() async {
+      await (delete(cachedOutlets)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user) &
+                t.name.isIn(names),
+          ))
+          .go();
+      await (delete(cachedOutletDetails)..where(
+            (t) =>
+                t.ownerServer.equals(owner.server) &
+                t.ownerUser.equals(owner.user) &
+                t.customer.isIn(names),
+          ))
+          .go();
+    });
+    return names;
   }
 
   Future<void> removeInactiveOutlets(

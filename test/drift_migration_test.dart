@@ -89,7 +89,7 @@ void main() {
     );
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 5);
+    expect(db.schemaVersion, 6);
     // Baris lama belum berpemilik sampai diklaim oleh pemilik pertama yang login.
     expect(await db.getCachedCatalogItems(owner: testOwner), isEmpty);
     expect(await db.getOutboxEntries(owner: testOwner), isEmpty);
@@ -213,7 +213,7 @@ void main() {
       );
       addTearDown(db.close);
 
-      expect(db.schemaVersion, 5);
+      expect(db.schemaVersion, 6);
       await db.claimLegacyOwner(testOwner);
 
       final outbox = await db.getOutboxEntries(owner: testOwner);
@@ -289,7 +289,7 @@ void main() {
       );
       addTearDown(db.close);
 
-      expect(db.schemaVersion, 5);
+      expect(db.schemaVersion, 6);
       final outbox = await db.getOutboxEntries(owner: testOwner);
       expect(outbox, hasLength(1));
       expect(outbox.single.opUuid, 'uid-1');
@@ -306,6 +306,112 @@ void main() {
       );
       expect(
         (await db.getCachedOutletDetail('CUST-1', owner: testOwner))?.outlet.name,
+        'CUST-1',
+      );
+    },
+  );
+
+  test(
+    'migrasi schema v5 ke v6 menambah sync_cycle_id tanpa menghapus outlet dan antrean',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp('sfa_migration_v5_');
+      addTearDown(() async {
+        if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+      });
+      final file = File(p.join(tempDir.path, 'sfa_mobile.sqlite'));
+      final db = AppDatabase(
+        NativeDatabase(
+          file,
+          setup: (raw) {
+            raw.execute('''
+            CREATE TABLE cached_outlets (
+              owner_server TEXT NOT NULL DEFAULT '',
+              owner_user TEXT NOT NULL DEFAULT '',
+              name TEXT NOT NULL,
+              customer_name TEXT NOT NULL,
+              territory TEXT NULL,
+              mobile_no TEXT NULL,
+              latitude REAL NULL,
+              longitude REAL NULL,
+              visit_frequency TEXT NULL,
+              sales_person TEXT NULL,
+              image TEXT NULL,
+              default_price_list TEXT NULL,
+              payment_terms TEXT NULL,
+              synced_at INTEGER NOT NULL,
+              PRIMARY KEY (owner_server, owner_user, name)
+            )
+          ''');
+            raw.execute('''
+            CREATE TABLE sync_outbox_entries (
+              owner_server TEXT NOT NULL DEFAULT '',
+              owner_user TEXT NOT NULL DEFAULT '',
+              op_uuid TEXT NOT NULL,
+              op_type TEXT NOT NULL,
+              payload_json TEXT NOT NULL,
+              status TEXT NOT NULL,
+              attempts INTEGER NOT NULL,
+              last_error TEXT NULL,
+              server_name TEXT NULL,
+              conflict_json TEXT NULL,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL,
+              next_attempt_at INTEGER NULL,
+              photo_bytes BLOB NULL,
+              attachment_name TEXT NULL,
+              uploaded_photo_url TEXT NULL,
+              PRIMARY KEY (owner_server, owner_user, op_uuid)
+            )
+          ''');
+            raw.execute('''
+            INSERT INTO cached_outlets (
+              owner_server, owner_user, name, customer_name, synced_at
+            ) VALUES (
+              'https://example.test', 'sales@example.test',
+              'CUST-OLD', 'Outlet Lama', 1735689600
+            )
+          ''');
+            raw.execute('''
+            INSERT INTO sync_outbox_entries (
+              owner_server, owner_user, op_uuid, op_type, payload_json,
+              status, attempts, created_at, updated_at
+            ) VALUES (
+              'https://example.test', 'sales@example.test', 'uid-1',
+              'sales_order', '{"uuid":"uid-1","customer":"CUST-OLD"}',
+              'pending', 0, 1735689600, 1735689600
+            )
+          ''');
+            raw.execute('PRAGMA user_version = 5');
+          },
+        ),
+      );
+      addTearDown(db.close);
+
+      expect(db.schemaVersion, 6);
+      final outlets = await db.getCachedOutlets(owner: testOwner);
+      expect(outlets.single.name, 'CUST-OLD');
+      final outbox = await db.getOutboxEntries(owner: testOwner);
+      expect(outbox.single.opUuid, 'uid-1');
+
+      final removed = await db.removeOutletsNotInCycle(
+        'cycle-baru',
+        owner: testOwner,
+      );
+      expect(removed, ['CUST-OLD']);
+      expect(await db.getCachedOutlets(owner: testOwner), isEmpty);
+      expect((await db.getOutboxEntries(owner: testOwner)).single.opUuid, 'uid-1');
+
+      await db.cacheOutlets(
+        const [Outlet(name: 'CUST-1', customerName: 'Outlet Baru')],
+        owner: testOwner,
+        syncCycleId: 'cycle-baru',
+      );
+      expect(
+        await db.removeOutletsNotInCycle('cycle-baru', owner: testOwner),
+        isEmpty,
+      );
+      expect(
+        (await db.getCachedOutlets(owner: testOwner)).single.name,
         'CUST-1',
       );
     },

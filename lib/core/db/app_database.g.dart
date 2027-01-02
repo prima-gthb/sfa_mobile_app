@@ -150,6 +150,17 @@ class $CachedOutletsTable extends CachedOutlets
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _syncCycleIdMeta = const VerificationMeta(
+    'syncCycleId',
+  );
+  @override
+  late final GeneratedColumn<String> syncCycleId = GeneratedColumn<String>(
+    'sync_cycle_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _syncedAtMeta = const VerificationMeta(
     'syncedAt',
   );
@@ -176,6 +187,7 @@ class $CachedOutletsTable extends CachedOutlets
     image,
     defaultPriceList,
     paymentTerms,
+    syncCycleId,
     syncedAt,
   ];
   @override
@@ -290,6 +302,15 @@ class $CachedOutletsTable extends CachedOutlets
         ),
       );
     }
+    if (data.containsKey('sync_cycle_id')) {
+      context.handle(
+        _syncCycleIdMeta,
+        syncCycleId.isAcceptableOrUnknown(
+          data['sync_cycle_id']!,
+          _syncCycleIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('synced_at')) {
       context.handle(
         _syncedAtMeta,
@@ -359,6 +380,10 @@ class $CachedOutletsTable extends CachedOutlets
         DriftSqlType.string,
         data['${effectivePrefix}payment_terms'],
       ),
+      syncCycleId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_cycle_id'],
+      ),
       syncedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}synced_at'],
@@ -386,6 +411,7 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
   final String? image;
   final String? defaultPriceList;
   final String? paymentTerms;
+  final String? syncCycleId;
   final DateTime syncedAt;
   const CachedOutlet({
     required this.ownerServer,
@@ -401,6 +427,7 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
     this.image,
     this.defaultPriceList,
     this.paymentTerms,
+    this.syncCycleId,
     required this.syncedAt,
   });
   @override
@@ -436,6 +463,9 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
     }
     if (!nullToAbsent || paymentTerms != null) {
       map['payment_terms'] = Variable<String>(paymentTerms);
+    }
+    if (!nullToAbsent || syncCycleId != null) {
+      map['sync_cycle_id'] = Variable<String>(syncCycleId);
     }
     map['synced_at'] = Variable<DateTime>(syncedAt);
     return map;
@@ -474,6 +504,9 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
       paymentTerms: paymentTerms == null && nullToAbsent
           ? const Value.absent()
           : Value(paymentTerms),
+      syncCycleId: syncCycleId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncCycleId),
       syncedAt: Value(syncedAt),
     );
   }
@@ -497,6 +530,7 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
       image: serializer.fromJson<String?>(json['image']),
       defaultPriceList: serializer.fromJson<String?>(json['defaultPriceList']),
       paymentTerms: serializer.fromJson<String?>(json['paymentTerms']),
+      syncCycleId: serializer.fromJson<String?>(json['syncCycleId']),
       syncedAt: serializer.fromJson<DateTime>(json['syncedAt']),
     );
   }
@@ -517,6 +551,7 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
       'image': serializer.toJson<String?>(image),
       'defaultPriceList': serializer.toJson<String?>(defaultPriceList),
       'paymentTerms': serializer.toJson<String?>(paymentTerms),
+      'syncCycleId': serializer.toJson<String?>(syncCycleId),
       'syncedAt': serializer.toJson<DateTime>(syncedAt),
     };
   }
@@ -535,6 +570,7 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
     Value<String?> image = const Value.absent(),
     Value<String?> defaultPriceList = const Value.absent(),
     Value<String?> paymentTerms = const Value.absent(),
+    Value<String?> syncCycleId = const Value.absent(),
     DateTime? syncedAt,
   }) => CachedOutlet(
     ownerServer: ownerServer ?? this.ownerServer,
@@ -554,6 +590,7 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
         ? defaultPriceList.value
         : this.defaultPriceList,
     paymentTerms: paymentTerms.present ? paymentTerms.value : this.paymentTerms,
+    syncCycleId: syncCycleId.present ? syncCycleId.value : this.syncCycleId,
     syncedAt: syncedAt ?? this.syncedAt,
   );
   CachedOutlet copyWithCompanion(CachedOutletsCompanion data) {
@@ -583,6 +620,9 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
       paymentTerms: data.paymentTerms.present
           ? data.paymentTerms.value
           : this.paymentTerms,
+      syncCycleId: data.syncCycleId.present
+          ? data.syncCycleId.value
+          : this.syncCycleId,
       syncedAt: data.syncedAt.present ? data.syncedAt.value : this.syncedAt,
     );
   }
@@ -603,6 +643,7 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
           ..write('image: $image, ')
           ..write('defaultPriceList: $defaultPriceList, ')
           ..write('paymentTerms: $paymentTerms, ')
+          ..write('syncCycleId: $syncCycleId, ')
           ..write('syncedAt: $syncedAt')
           ..write(')'))
         .toString();
@@ -623,6 +664,7 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
     image,
     defaultPriceList,
     paymentTerms,
+    syncCycleId,
     syncedAt,
   );
   @override
@@ -642,6 +684,7 @@ class CachedOutlet extends DataClass implements Insertable<CachedOutlet> {
           other.image == this.image &&
           other.defaultPriceList == this.defaultPriceList &&
           other.paymentTerms == this.paymentTerms &&
+          other.syncCycleId == this.syncCycleId &&
           other.syncedAt == this.syncedAt);
 }
 
@@ -659,6 +702,7 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
   final Value<String?> image;
   final Value<String?> defaultPriceList;
   final Value<String?> paymentTerms;
+  final Value<String?> syncCycleId;
   final Value<DateTime> syncedAt;
   final Value<int> rowid;
   const CachedOutletsCompanion({
@@ -675,6 +719,7 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
     this.image = const Value.absent(),
     this.defaultPriceList = const Value.absent(),
     this.paymentTerms = const Value.absent(),
+    this.syncCycleId = const Value.absent(),
     this.syncedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -692,6 +737,7 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
     this.image = const Value.absent(),
     this.defaultPriceList = const Value.absent(),
     this.paymentTerms = const Value.absent(),
+    this.syncCycleId = const Value.absent(),
     required DateTime syncedAt,
     this.rowid = const Value.absent(),
   }) : name = Value(name),
@@ -711,6 +757,7 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
     Expression<String>? image,
     Expression<String>? defaultPriceList,
     Expression<String>? paymentTerms,
+    Expression<String>? syncCycleId,
     Expression<DateTime>? syncedAt,
     Expression<int>? rowid,
   }) {
@@ -728,6 +775,7 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
       if (image != null) 'image': image,
       if (defaultPriceList != null) 'default_price_list': defaultPriceList,
       if (paymentTerms != null) 'payment_terms': paymentTerms,
+      if (syncCycleId != null) 'sync_cycle_id': syncCycleId,
       if (syncedAt != null) 'synced_at': syncedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -747,6 +795,7 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
     Value<String?>? image,
     Value<String?>? defaultPriceList,
     Value<String?>? paymentTerms,
+    Value<String?>? syncCycleId,
     Value<DateTime>? syncedAt,
     Value<int>? rowid,
   }) {
@@ -764,6 +813,7 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
       image: image ?? this.image,
       defaultPriceList: defaultPriceList ?? this.defaultPriceList,
       paymentTerms: paymentTerms ?? this.paymentTerms,
+      syncCycleId: syncCycleId ?? this.syncCycleId,
       syncedAt: syncedAt ?? this.syncedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -811,6 +861,9 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
     if (paymentTerms.present) {
       map['payment_terms'] = Variable<String>(paymentTerms.value);
     }
+    if (syncCycleId.present) {
+      map['sync_cycle_id'] = Variable<String>(syncCycleId.value);
+    }
     if (syncedAt.present) {
       map['synced_at'] = Variable<DateTime>(syncedAt.value);
     }
@@ -836,6 +889,7 @@ class CachedOutletsCompanion extends UpdateCompanion<CachedOutlet> {
           ..write('image: $image, ')
           ..write('defaultPriceList: $defaultPriceList, ')
           ..write('paymentTerms: $paymentTerms, ')
+          ..write('syncCycleId: $syncCycleId, ')
           ..write('syncedAt: $syncedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -6850,6 +6904,7 @@ typedef $$CachedOutletsTableCreateCompanionBuilder =
       Value<String?> image,
       Value<String?> defaultPriceList,
       Value<String?> paymentTerms,
+      Value<String?> syncCycleId,
       required DateTime syncedAt,
       Value<int> rowid,
     });
@@ -6868,6 +6923,7 @@ typedef $$CachedOutletsTableUpdateCompanionBuilder =
       Value<String?> image,
       Value<String?> defaultPriceList,
       Value<String?> paymentTerms,
+      Value<String?> syncCycleId,
       Value<DateTime> syncedAt,
       Value<int> rowid,
     });
@@ -6943,6 +6999,11 @@ class $$CachedOutletsTableFilterComposer
 
   ColumnFilters<String> get paymentTerms => $composableBuilder(
     column: $table.paymentTerms,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncCycleId => $composableBuilder(
+    column: $table.syncCycleId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7026,6 +7087,11 @@ class $$CachedOutletsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get syncCycleId => $composableBuilder(
+    column: $table.syncCycleId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get syncedAt => $composableBuilder(
     column: $table.syncedAt,
     builder: (column) => ColumnOrderings(column),
@@ -7092,6 +7158,11 @@ class $$CachedOutletsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get syncCycleId => $composableBuilder(
+    column: $table.syncCycleId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get syncedAt =>
       $composableBuilder(column: $table.syncedAt, builder: (column) => column);
 }
@@ -7140,6 +7211,7 @@ class $$CachedOutletsTableTableManager
                 Value<String?> image = const Value.absent(),
                 Value<String?> defaultPriceList = const Value.absent(),
                 Value<String?> paymentTerms = const Value.absent(),
+                Value<String?> syncCycleId = const Value.absent(),
                 Value<DateTime> syncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedOutletsCompanion(
@@ -7156,6 +7228,7 @@ class $$CachedOutletsTableTableManager
                 image: image,
                 defaultPriceList: defaultPriceList,
                 paymentTerms: paymentTerms,
+                syncCycleId: syncCycleId,
                 syncedAt: syncedAt,
                 rowid: rowid,
               ),
@@ -7174,6 +7247,7 @@ class $$CachedOutletsTableTableManager
                 Value<String?> image = const Value.absent(),
                 Value<String?> defaultPriceList = const Value.absent(),
                 Value<String?> paymentTerms = const Value.absent(),
+                Value<String?> syncCycleId = const Value.absent(),
                 required DateTime syncedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedOutletsCompanion.insert(
@@ -7190,6 +7264,7 @@ class $$CachedOutletsTableTableManager
                 image: image,
                 defaultPriceList: defaultPriceList,
                 paymentTerms: paymentTerms,
+                syncCycleId: syncCycleId,
                 syncedAt: syncedAt,
                 rowid: rowid,
               ),

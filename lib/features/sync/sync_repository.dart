@@ -23,6 +23,7 @@ const maxPushOperationsPerBatch = 100;
 const outboxBatchLimitRequeueKey = 'outbox_batch_limit_requeue_v1';
 const stockStageKey = 'sync_stock_stage';
 const catalogReplaceDoneKey = 'catalog_replace_done';
+const outletSyncCycleKey = 'outlets_sync_cycle_id';
 
 class SyncPushReport {
   const SyncPushReport({
@@ -112,6 +113,14 @@ class SyncRepository {
     if (firstPage) {
       await _db.setKv(stockStageKey, '', owner: owner);
     }
+    final storedCycleId = await _db.getKv(outletSyncCycleKey, owner: owner);
+    final hasStoredCycle =
+        storedCycleId != null && storedCycleId.trim().isNotEmpty;
+    final outletCycleId = firstPage || !hasStoredCycle
+        ? const Uuid().v4()
+        : storedCycleId.trim();
+    final pruneStaleOutlets = firstPage || hasStoredCycle;
+    await _db.setKv(outletSyncCycleKey, outletCycleId, owner: owner);
     final stagedStock = firstPage
         ? <String, StockSnapshotRow>{}
         : await _loadStagedStock(owner);
@@ -152,7 +161,11 @@ class SyncRepository {
         await _db.removeInactiveItems(pageDisabled, owner: owner);
       }
       if (data.customers.isNotEmpty) {
-        await _db.cacheOutlets(data.customers, owner: owner);
+        await _db.cacheOutlets(
+          data.customers,
+          owner: owner,
+          syncCycleId: outletCycleId,
+        );
       }
       if (requestExtras) {
         await _cachePullExtras(data, owner: owner, syncedAt: syncedAt);
@@ -193,10 +206,19 @@ class SyncRepository {
       syncedAt: data.syncedAt ?? DateTime.now(),
     );
     await _db.setKv(stockStageKey, '', owner: owner);
+    final removedOutlets = <String>{...inactiveOutlets};
     if (inactiveOutlets.isNotEmpty) {
       await _db.removeInactiveOutlets(inactiveOutlets, owner: owner);
-      await _markOutboxWithInactiveOutlets(owner, inactiveOutlets);
     }
+    if (pruneStaleOutlets) {
+      removedOutlets.addAll(
+        await _db.removeOutletsNotInCycle(outletCycleId, owner: owner),
+      );
+    }
+    if (removedOutlets.isNotEmpty) {
+      await _markOutboxWithInactiveOutlets(owner, removedOutlets);
+    }
+    await _db.setKv(outletSyncCycleKey, '', owner: owner);
     if (fullCatalogRefresh && catalogReplaced) {
       await _db.setKv(catalogFullRefreshPendingKey, '0', owner: owner);
       await _db.setKv(catalogReplaceDoneKey, '', owner: owner);
