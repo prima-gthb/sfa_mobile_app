@@ -1100,3 +1100,9 @@ Validasi: `flutter analyze` bersih (0 issue); **171 test Flutter lulus** (`flutt
 - Revert perubahan Flutter Tahap 3. Antrean offline NOO/geo-tag yang belum terkirim tetap tersimpan
   di perangkat (tidak dihapus) dan dapat dikirim ulang setelah server lama terpasang; jangan
   membersihkan data aplikasi selama antrean aktif. Cache daftar pengajuan boleh dibiarkan.
+
+## Perbaikan sinkronisasi dan sesi
+
+- Outbox: hanya entri dengan visit key sama yang ditahan saat kunjungan gagal/konflik/review; transaksi lain tetap terkirim. Check-in kunjungan berikutnya menunggu bila kunjungan sebelumnya masih terbuka di server tanpa menambah `attempts` (ditandai "Ditahan:"). Urutan absensi masuk/pulang dijaga.
+- `pullMasters`: mengulang halaman outlet/item (`customer_cursor`/`item_cursor`) sampai habis; cursor disimpan per halaman hanya setelah halaman tertulis ke database dan dibersihkan setelah semua halaman sukses. `inactive_customers` menghapus outlet dari cache hanya setelah semua halaman sukses; antrean yang merujuk outlet tersebut tidak dihapus, tetapi ditandai review.
+- Refresh token single-flight: 401 paralel berbagi satu Future; 401 dengan token lama yang sudah diperbarui langsung diulang; logout hanya bila server menolak refresh token (gangguan jaringan tidak logout). Retry upload memakai `FormData.clone()` dan kegagalan retry non-401 tidak memicu logout.
